@@ -1,26 +1,194 @@
 @import "tailwindcss";
 
+/* ==========================================================================
+   Oustians Design Tokens — Phase 1
+   Brand: petrol teal primary, antique gold for verified identity
+   ========================================================================== */
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Backgrounds */
+  --background: #F7F6F1;
+  --foreground: #10191C;
+
+  --card: #FFFFFF;
+  --card-foreground: #10191C;
+
+  /* Brand — petrol teal */
+  --primary: #0D5357;
+  --primary-foreground: #FFFFFF;
+
+  /* Brand — antique gold (verified identity, NOT primary actions) */
+  --gold: #BFA02F;
+  --gold-foreground: #10191C;
+
+  /* Secondary surfaces */
+  --secondary: #E8F0EF;
+  --secondary-foreground: #0D5357;
+
+  --muted: #EFEDE4;
+  --muted-foreground: #5B6A6E;
+
+  --accent: #E8F0EF;
+  --accent-foreground: #0D5357;
+
+  /* Status */
+  --destructive: #B3261E;
+  --success: #1E7A4F;
+
+  /* Borders & inputs */
+  --border: #E2DFD3;
+  --input: #E2DFD3;
+  --ring: #0D5357;
+
+  /* Radiuses */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+
+  /* Transitions (Motion-aligned: 150-250ms) */
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --duration-slow: 250ms;
 }
+
+.dark {
+  /* Backgrounds — near-black, not pure black */
+  --background: #0E1518;
+  --foreground: #EAF0F1;
+
+  --card: #151E22;
+  --card-foreground: #EAF0F1;
+
+  /* Brand — petrol teal (lighter for dark) */
+  --primary: #62B8C4;
+  --primary-foreground: #0E1518;
+
+  /* Brand — antique gold */
+  --gold: #D2B54A;
+  --gold-foreground: #0E1518;
+
+  --secondary: #1A272C;
+  --secondary-foreground: #62B8C4;
+
+  --muted: #1A272C;
+  --muted-foreground: #9AABB0;
+
+  --accent: #1A272C;
+  --accent-foreground: #62B8C4;
+
+  --destructive: #F2918A;
+  --success: #5CC28F;
+
+  --border: #243238;
+  --input: #243238;
+  --ring: #62B8C4;
+}
+
+/* ==========================================================================
+   Tailwind theme mapping
+   ========================================================================== */
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-gold: var(--gold);
+  --color-gold-foreground: var(--gold-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+
+  --animate-fade-in: fadeIn var(--duration-base) ease-out;
+  --animate-slide-up: slideUp var(--duration-base) ease-out;
+  --animate-scale-in: scaleIn var(--duration-fast) ease-out;
+
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes scaleIn {
+    from { opacity: 0; transform: scale(0.96); }
+    to { opacity: 1; transform: scale(1); }
   }
 }
+
+/* ==========================================================================
+   Base
+   ========================================================================== */
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-plus-jakarta-sans), ui-sans-serif, system-ui, sans-serif;
+  font-feature-settings: normal;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html[dir="rtl"] body {
+  font-family: var(--font-plus-jakarta-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Arabic body uses IBM Plex Sans Arabic; applied via [lang="ar] in layout */
+html[lang="ar"] body,
+html[dir="rtl"] body {
+  font-family: var(--font-ibm-plex-sans-arabic), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Focus visible ring */
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Selection */
+::selection {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: var(--radius-md);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--muted-foreground);
 }
