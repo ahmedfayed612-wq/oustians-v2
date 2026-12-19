@@ -1,15 +1,28 @@
+import { cookies, headers } from "next/headers";
 import { getRequestConfig } from "next-intl/server";
-import { notFound } from "next/navigation";
+import { defaultLocale, isLocale, LOCALE_COOKIE, timeZone, type Locale } from "./config";
 
-export const locales = ["en", "ar"] as const;
-export type Locale = (typeof locales)[number];
+async function resolveLocale(): Promise<Locale> {
+  const fromCookie = (await cookies()).get(LOCALE_COOKIE)?.value;
+  if (isLocale(fromCookie)) return fromCookie;
+  const accept = (await headers()).get("accept-language") ?? "";
+  if (/^en\b/i.test(accept.trim())) return "en";
+  return defaultLocale;
+}
 
-export default getRequestConfig(async ({ locale }: { locale?: string }) => {
-  // Validate that the incoming `locale` parameter is valid
-  if (!locales.includes(locale as Locale)) return notFound();
-
+export default getRequestConfig(async () => {
+  const locale = await resolveLocale();
   return {
-    locale: locale as Locale,
-    messages: (await import(`../messages/${locale as Locale}.json`)).default,
+    locale,
+    timeZone,
+    now: new Date(),
+    messages: (await import(`../messages/${locale}.json`)).default,
+    formats: {
+      dateTime: {
+        short: { day: "numeric", month: "short" },
+        long: { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" },
+        time: { hour: "numeric", minute: "2-digit" },
+      },
+    },
   };
 });

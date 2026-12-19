@@ -1,45 +1,56 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans, IBM_Plex_Sans_Arabic } from "next/font/google";
+import { IBM_Plex_Sans_Arabic, Plus_Jakarta_Sans } from "next/font/google";
+import { getLocale, getTranslations } from "next-intl/server";
+import { NextIntlClientProvider } from "next-intl";
+import { dirOf, type Locale } from "@/i18n/config";
+import { Providers } from "@/components/providers/providers";
 import "./globals.css";
 
-const plusJakartaSans = Plus_Jakarta_Sans({
-  variable: "--font-plus-jakarta-sans",
+const latin = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-latin",
+  display: "swap",
 });
 
-const ibmPlexSansArabic = IBM_Plex_Sans_Arabic({
-  variable: "--font-ibm-plex-sans-arabic",
+const arabic = IBM_Plex_Sans_Arabic({
   subsets: ["arabic"],
-  weight: ["300", "400", "500", "600", "700"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-arabic",
+  display: "swap",
 });
 
-export const metadata: Metadata = {
-  title: {
-    template: "%s · Oustians",
-    default: "Oustians — Obour University Community",
-  },
-  description: "The private university social platform for Obour University (OUST), Egypt.",
-  openGraph: {
-    siteName: "Oustians",
-    locale: "en_EG",
-    type: "website",
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("meta");
+  return {
+    title: { default: t("title"), template: `%s · ${t("short")}` },
+    description: t("description"),
+    applicationName: t("short"),
+    manifest: "/manifest.webmanifest",
+    appleWebApp: { capable: true, title: t("short"), statusBarStyle: "default" },
+    icons: { icon: "/icons/icon.svg", apple: "/icons/icon-192.png" },
+  };
+}
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F7F6F1" },
-    { media: "(prefers-color-scheme: dark)", color: "#0E1518" },
+    { media: "(prefers-color-scheme: light)", color: "#f7f6f1" },
+    { media: "(prefers-color-scheme: dark)", color: "#0e1518" },
   ],
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const locale = (await getLocale()) as Locale;
   return (
-    <html lang="en" dir="ltr" className={`${plusJakartaSans.variable} ${ibmPlexSansArabic.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col text-left">{children}</body>
+    <html lang={locale} dir={dirOf(locale)} suppressHydrationWarning className={`${latin.variable} ${arabic.variable}`}>
+      <body className="min-h-dvh antialiased">
+        <NextIntlClientProvider>
+          <Providers>{children}</Providers>
+        </NextIntlClientProvider>
+      </body>
     </html>
   );
 }

@@ -8,30 +8,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-# Oustians V2 — Agent Guidelines
+<!-- BEGIN:nextjs-agent-upgrade -->
 
-## Mission
-Build Phase 1 of Oustians, a private university social platform for Obour University (OUST), Egypt.
-Working functionality > security > premium UI/UX > maintainability > testing > performance.
+## Next.js upgrade reminders
 
-## Stack
-Next.js 16 App Router, React 19, TypeScript strict, Tailwind CSS v4, shadcn/ui, Radix UI,
-Lucide React, framer-motion, Supabase (Auth/PostgreSQL/Storage), next-intl, Zod, Vitest,
-Playwright, pgTAP, Storybook.
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
-## Key rules
-- Build actual working software, not proposals or mockups.
-- Work in short vertical slices; each slice = working functionality.
-- Update docs/PHASE1_PROGRESS.md after every completed slice.
-- Never place Supabase service-role key in browser code.
-- Users cannot modify their own status/account-type/badges.
-- Do not implement future-phase features (feed, posts, messaging, etc.).
-- Short, meaningful git commits. Never push/deploy production without authorization.
-
-## Commands
-- `npm run dev` — dev server
-- `npm run build` — production build
-- `npm run lint` — ESLint
-- `npm run typecheck` — tsc --noEmit (add script)
-- `npm test` — Vitest
-
+<!-- END:nextjs-agent-upgrade -->

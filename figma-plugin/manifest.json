@@ -1,0 +1,9 @@
+{
+  "name": "Oustians V2 — Design Builder",
+  "id": "oustians-v2-design-builder",
+  "api": "1.0.0",
+  "main": "code.js",
+  "editorType": ["figma"],
+  "documentAccess": "dynamic-page",
+  "networkAccess": { "allowedDomains": ["none"] }
+}
