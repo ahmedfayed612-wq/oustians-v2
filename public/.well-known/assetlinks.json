@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.oustians.app",
+      "sha256_cert_fingerprints": ["22:A6:46:ED:4D:0B:0E:82:B3:6C:6F:F7:32:51:B6:95:67:62:66:F9:34:AB:B5:BF:14:D1:C6:EB:C1:7D:DB:84"]
+    }
+  }
+]

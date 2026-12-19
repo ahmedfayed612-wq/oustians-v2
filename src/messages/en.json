@@ -743,5 +743,10 @@
       "system": "System",
       "empty": "Nothing logged yet."
     }
+  },
+  "offline": {
+    "title": "You’re offline",
+    "body": "Oustians needs a connection. Check your Wi-Fi or mobile data, then try again.",
+    "retry": "Try again"
   }
 }

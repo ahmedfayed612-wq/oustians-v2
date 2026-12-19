@@ -3,6 +3,7 @@
 import { ThemeProvider } from "next-themes";
 import { MotionConfig } from "motion/react";
 import { Toaster } from "@/components/ui/toast";
+import { ServiceWorkerRegister } from "./sw-register";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
@@ -11,6 +12,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <MotionConfig reducedMotion="user" transition={{ type: "spring", stiffness: 420, damping: 32 }}>
         {children}
         <Toaster />
+        <ServiceWorkerRegister />
       </MotionConfig>
     </ThemeProvider>
   );

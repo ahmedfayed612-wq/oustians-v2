@@ -28,7 +28,7 @@ export async function generateMetadata(): Promise<Metadata> {
     applicationName: t("short"),
     manifest: "/manifest.webmanifest",
     appleWebApp: { capable: true, title: t("short"), statusBarStyle: "default" },
-    icons: { icon: "/icons/icon.svg", apple: "/icons/icon-192.png" },
+    icons: { icon: "/icons/icon-192.png", apple: "/icons/apple-touch-icon.png" },
   };
 }
 
