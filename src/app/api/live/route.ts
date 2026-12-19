@@ -18,18 +18,27 @@ export async function GET(req: Request) {
   if (!v || gatePathFor(v)) return new Response("unauthorized", { status: 401 });
   const me = v.user.id;
   const enc = new TextEncoder();
-  let since = new Date(Date.now() - 2000);
+  let since = new Date(Date.now() - 60000);
   let lastCounts = "";
 
   const stream = new ReadableStream({
     async start(controller) {
-      const send = (event: string, data: unknown) =>
-        controller.enqueue(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+      let closed = false;
+      req.signal.addEventListener("abort", () => (closed = true));
+      const send = (event: string, data: unknown) => {
+        if (closed) return;
+        try {
+          controller.enqueue(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+        } catch {
+          closed = true;
+        }
+      };
       const started = Date.now();
       send("hello", { at: Date.now() });
-      while (!req.signal.aborted && Date.now() - started < MAX_MS) {
+      while (!closed && Date.now() - started < MAX_MS) {
         try {
-          const tickStart = new Date();
+          // Use the database clock so app-server clock skew can't hide changes.
+          const [{ now: tickStart }] = await db.execute<{ now: Date }>(sql`select now() as now`).then((r) => r.rows);
           // Delivery receipts: the recipient is online.
           await db
             .update(schema.messageReceipts)
@@ -64,16 +73,20 @@ export async function GET(req: Request) {
                 gt(schema.messages.deletedForAllAt, since),
                 gt(schema.messageReceipts.deliveredAt, since),
                 gt(schema.messageReceipts.seenAt, since),
+                sql`exists (select 1 from message_reactions mr where mr.message_id = ${schema.messages.id} and mr.created_at > ${since})`,
               ),
             );
           if (changed.length) send("conversations", { ids: changed.map((r) => r.id) });
-          since = new Date(tickStart.getTime() - 50);
+          since = new Date(new Date(tickStart).getTime() - 50);
         } catch (e) {
           console.error("[live]", e);
         }
         await new Promise((r) => setTimeout(r, TICK_MS));
       }
-      controller.close();
+      if (!closed) {
+        closed = true;
+        controller.close();
+      }
     },
   });
 

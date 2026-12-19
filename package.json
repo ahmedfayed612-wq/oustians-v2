@@ -6,7 +6,11 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "admin": "tsx --conditions=react-server scripts/admin.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1194.0",

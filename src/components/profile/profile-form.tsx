@@ -152,6 +152,9 @@ export function ProfileForm({
         </AnimatePresence>
       </div>
 
+      {mode === "edit" ? (
+        <input type="hidden" name="accountType" value={type} />
+      ) : (
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1.5 text-sm font-medium">{t("accountType")}</legend>
         <div className="grid grid-cols-3 gap-2">
@@ -174,6 +177,7 @@ export function ProfileForm({
         </div>
         <p className="text-sm text-muted-foreground">{t("accountTypeHint")}</p>
       </fieldset>
+      )}
 
       <Input label={t("faculty")} name="faculty" defaultValue={initial.faculty} required hint={t("facultyHint")} error={fieldErr("faculty")} />
 

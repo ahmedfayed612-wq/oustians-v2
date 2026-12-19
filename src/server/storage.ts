@@ -92,3 +92,8 @@ export async function deleteObjects(keys: string[]) {
     );
   }
 }
+
+/** Keys from the upload endpoint must sit under the caller's own prefix. */
+export function ownsKey(key: string, kind: string, userId: string) {
+  return new RegExp(`^${kind}/${userId}/[0-9a-f-]{36}\\.webp$`).test(key);
+}

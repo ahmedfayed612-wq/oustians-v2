@@ -51,7 +51,7 @@ export async function submitProfileAction(form: FormData) {
     if (!v.user.emailVerified) fail("email_not_verified");
     const p = v.profile;
     if (!["profile_incomplete", "rejected", "approved"].includes(p.status)) fail("not_editable");
-    if (data.accountType === "student" && !data.graduationYear) fail("year_required");
+    if ((p.status === "approved" ? p.accountType : data.accountType) === "student" && !data.graduationYear) fail("year_required");
 
     const isResubmission = p.status === "rejected";
     if (isResubmission && p.resubmissionCount >= v.campus.settings.maxResubmissions) fail("resubmissions_exhausted");
@@ -68,7 +68,8 @@ export async function submitProfileAction(form: FormData) {
         .set({
           displayName: data.displayName,
           handle: data.handle,
-          accountType: data.accountType,
+          // Account type drives the verified badge: fixed once approved; admins change it.
+          accountType: p.status === "approved" ? p.accountType : data.accountType,
           faculty: data.faculty,
           graduationYear: data.graduationYear,
           bio: data.bio || null,

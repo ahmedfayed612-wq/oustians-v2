@@ -41,9 +41,9 @@ function dismiss(id: number) {
 }
 
 export const toast = {
-  success: (m: string, o?: { onUndo?: () => void }) => push("success", m, o),
-  error: (m: string) => push("error", m),
-  info: (m: string, o?: { onUndo?: () => void }) => push("info", m, o),
+  success: (m: string, o?: { onUndo?: () => void }): void => void push("success", m, o),
+  error: (m: string): void => void push("error", m),
+  info: (m: string, o?: { onUndo?: () => void }): void => void push("info", m, o),
   dismiss,
 };
 

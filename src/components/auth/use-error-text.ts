@@ -7,7 +7,9 @@ export function useErrorText() {
   const t = useTranslations("errors");
   return (code?: string | null, values?: Record<string, string | number>) => {
     if (!code) return null;
-    const key = code.split(":")[0];
-    return t.has(key) ? t(key, values) : t("unexpected");
+    const [key, arg] = code.split(":");
+    const n = Number(arg);
+    const vals = { ...(Number.isFinite(n) ? { days: n, minutes: n, count: n } : {}), ...values };
+    return t.has(key) ? t(key, vals) : t("unexpected");
   };
 }

@@ -10,9 +10,12 @@ export function ResendCode({ email, purpose }: { email: string; purpose: "email-
   const errorText = useErrorText();
   const [state, action, pending] = useActionState<AuthFormState, FormData>(resendCodeAction, null);
   const [left, setLeft] = useState(60);
-  useEffect(() => {
+  // Restart the countdown when a new code goes out (state adjusted during render).
+  const [seenState, setSeenState] = useState(state);
+  if (state !== seenState) {
+    setSeenState(state);
     if (state?.info) setLeft(60);
-  }, [state]);
+  }
   useEffect(() => {
     if (left <= 0) return;
     const h = setTimeout(() => setLeft((s) => s - 1), 1000);
