@@ -6,6 +6,7 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import { adminOrThrow, memberOrThrow } from "@/server/viewer";
 import { fail, run } from "@/server/action";
+import { limit } from "@/server/limit";
 import { canSeeAuthor } from "@/server/graph";
 import { deleteObjects, ownsKey } from "@/server/storage";
 import { audit } from "@/server/audit";
@@ -35,6 +36,7 @@ export async function createPostAction(input: { id: string; body: string; images
     input,
     async (d) => {
       const v = await memberOrThrow();
+      await limit(v.user.id, "post");
       const body = d.body.trim();
       if (!body && !d.images.length) fail("post_empty");
       if (d.images.some((i) => !ownsKey(i.key, "post", v.user.id))) fail("forbidden");
@@ -120,6 +122,7 @@ export async function reactAction(input: { targetType: "post" | "comment"; targe
     input,
     async (d) => {
       const v = await memberOrThrow();
+      await limit(v.user.id, "reaction");
       const me = v.user.id;
       // Access check against the post the target belongs to.
       const [target] =
@@ -169,6 +172,7 @@ export async function addCommentAction(input: { postId: string; parentId?: strin
     input,
     async (d) => {
       const v = await memberOrThrow();
+      await limit(v.user.id, "comment");
       const me = v.user.id;
       const [post] = await db
         .select({ id: schema.posts.id, owner: schema.posts.authorId })

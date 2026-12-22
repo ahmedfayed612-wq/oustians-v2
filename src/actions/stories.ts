@@ -6,6 +6,7 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import { memberOrThrow } from "@/server/viewer";
 import { fail, run } from "@/server/action";
+import { limit } from "@/server/limit";
 import { ownsKey } from "@/server/storage";
 import { markStorySeen } from "@/server/stories";
 
@@ -15,6 +16,7 @@ export async function createStoryAction(input: { key: string; width: number; hei
     input,
     async (d) => {
       const v = await memberOrThrow();
+      await limit(v.user.id, "story");
       if (!ownsKey(d.key, "story", v.user.id)) fail("forbidden");
       await db.insert(schema.stories).values({ authorId: v.user.id, storageKey: d.key, width: d.width, height: d.height });
       revalidatePath("/");

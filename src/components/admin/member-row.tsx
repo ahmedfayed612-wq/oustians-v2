@@ -20,7 +20,8 @@ type M = {
   isAdmin: boolean;
   isVerifiedOrganizer: boolean;
   canCreateOfficialEvents: boolean;
-  accountType: string;
+  accountType: "student" | "faculty" | "staff";
+  roleVerified: boolean;
 };
 
 export function MemberRow({ m, self }: { m: M; self: boolean }) {
@@ -31,7 +32,7 @@ export function MemberRow({ m, self }: { m: M; self: boolean }) {
   const [pending, start] = useTransition();
   const [state, setState] = useState(m);
 
-  const toggle = (field: "isAdmin" | "isVerifiedOrganizer" | "canCreateOfficialEvents", value: boolean) => {
+  const toggle = (field: "isAdmin" | "roleVerified" | "isVerifiedOrganizer" | "canCreateOfficialEvents", value: boolean) => {
     const reason = window.prompt(t("reasonPrompt"));
     if (!reason || reason.trim().length < 3) return;
     setState((s) => ({ ...s, [field]: value }));
@@ -57,6 +58,9 @@ export function MemberRow({ m, self }: { m: M; self: boolean }) {
         <span className="ms-auto rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium md:ms-2">{ts(m.status)}</span>
       </div>
       <div className="flex flex-wrap items-center gap-4 text-sm">
+        {m.accountType !== "student" && (
+          <Switch label={t(`role.${m.accountType}`)} checked={state.roleVerified} disabled={pending} onChange={(v) => toggle("roleVerified", v)} />
+        )}
         <Switch label={t("organizer")} checked={state.isVerifiedOrganizer} disabled={pending} onChange={(v) => toggle("isVerifiedOrganizer", v)} />
         <Switch label={t("official")} checked={state.canCreateOfficialEvents} disabled={pending} onChange={(v) => toggle("canCreateOfficialEvents", v)} />
         <Switch label={t("admin")} checked={state.isAdmin} disabled={pending || self} onChange={(v) => toggle("isAdmin", v)} />

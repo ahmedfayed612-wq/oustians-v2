@@ -57,7 +57,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ handle
         <div className="mt-3">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight">{p.name}</h1>
-            {p.accountType !== "student" && <RoleBadge kind={p.accountType} />}
+            {p.accountType !== "student" && p.roleVerified && <RoleBadge kind={p.accountType} />}
             {p.organizer && <RoleBadge kind="organizer" />}
             {p.isAdmin && <RoleBadge kind="admin" />}
           </div>

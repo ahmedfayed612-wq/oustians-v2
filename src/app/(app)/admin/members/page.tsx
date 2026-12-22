@@ -56,6 +56,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                 isVerifiedOrganizer: p.isVerifiedOrganizer,
                 canCreateOfficialEvents: p.canCreateOfficialEvents,
                 accountType: p.accountType,
+                roleVerified: p.roleVerified,
               }}
             />
           ))}

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import { memberOrThrow } from "@/server/viewer";
 import { fail, run } from "@/server/action";
+import { limit } from "@/server/limit";
 import { ownsKey } from "@/server/storage";
 import { EVENT_CATEGORIES } from "@/server/events";
 import { notify } from "@/server/notify";
@@ -65,6 +66,7 @@ export async function saveEventAction(input: z.input<typeof eventSchema>) {
       revalidatePath("/events");
       return { id: res };
     }
+    await limit(v.user.id, "event");
     const [e] = await db
       .insert(schema.events)
       .values({ ...values, campusId: v.campus.id, creatorId: v.user.id })

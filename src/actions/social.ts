@@ -6,6 +6,7 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import { getViewer, memberOrThrow } from "@/server/viewer";
 import { fail, run } from "@/server/action";
+import { limit } from "@/server/limit";
 import { pair, relationBetween } from "@/server/graph";
 import { notify } from "@/server/notify";
 
@@ -26,6 +27,7 @@ async function assertActiveMember(userId: string) {
 export async function requestConnectionAction(userId: string) {
   return run(uuid, userId, async (other) => {
     const v = await memberOrThrow();
+    await limit(v.user.id, "connect");
     const me = v.user.id;
     if (me === other) fail("invalid");
     await assertActiveMember(other);
@@ -167,6 +169,7 @@ const ownerLookup: Record<string, (id: string) => Promise<string | null>> = {
 export async function reportAction(input: z.infer<typeof reportSchema>) {
   return run(reportSchema, input, async (d) => {
     const v = await memberOrThrow();
+    await limit(v.user.id, "report");
     if (d.targetType === "message") {
       // You can only report a message from a conversation you are in.
       const [ok] = await db

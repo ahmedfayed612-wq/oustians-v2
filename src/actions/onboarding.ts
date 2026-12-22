@@ -8,6 +8,7 @@ import { getViewer } from "@/server/viewer";
 import { fail, run } from "@/server/action";
 import { storeImage } from "@/server/storage";
 import { audit } from "@/server/audit";
+import { limit } from "@/server/limit";
 
 const handle = z
   .string()
@@ -41,8 +42,9 @@ export async function checkHandleAction(value: string) {
 }
 
 /**
- * First submission and resubmission after a rejection. Students must give a
- * graduation year. Up to campus.settings.maxResubmissions resubmissions (D-05).
+ * Saves the profile. The first time, this also lets the person straight into
+ * the app: nobody reviews new accounts (DEC-007). Students must give a
+ * graduation year. A faculty or staff badge waits for an admin.
  */
 export async function submitProfileAction(form: FormData) {
   return run(profileSchema, Object.fromEntries(form), async (data) => {
@@ -50,17 +52,19 @@ export async function submitProfileAction(form: FormData) {
     if (!v) fail("unauthenticated");
     if (!v.user.emailVerified) fail("email_not_verified");
     const p = v.profile;
-    if (!["profile_incomplete", "rejected", "approved"].includes(p.status)) fail("not_editable");
-    if ((p.status === "approved" ? p.accountType : data.accountType) === "student" && !data.graduationYear) fail("year_required");
-
-    const isResubmission = p.status === "rejected";
-    if (isResubmission && p.resubmissionCount >= v.campus.settings.maxResubmissions) fail("resubmissions_exhausted");
+    if (p.deletionRequestedAt || p.status === "suspended") fail("not_editable");
+    const first = p.status !== "approved";
+    if ((first ? data.accountType : p.accountType) === "student" && !data.graduationYear) fail("year_required");
 
     const taken = await checkHandleAction(data.handle);
     if (!taken.available) fail(taken.reason ?? "handle_taken");
 
     const avatar = form.get("avatar");
-    const stored = avatar instanceof File && avatar.size > 0 ? await storeImage(avatar, "avatar", v.user.id) : null;
+    let stored = null;
+    if (avatar instanceof File && avatar.size > 0) {
+      await limit(v.user.id, "upload");
+      stored = await storeImage(avatar, "avatar", v.user.id);
+    }
 
     await db.transaction(async (tx) => {
       await tx
@@ -68,35 +72,19 @@ export async function submitProfileAction(form: FormData) {
         .set({
           displayName: data.displayName,
           handle: data.handle,
-          // Account type drives the verified badge: fixed once approved; admins change it.
-          accountType: p.status === "approved" ? p.accountType : data.accountType,
+          // Account type drives the verified badge, so it is fixed after sign-up.
+          accountType: first ? data.accountType : p.accountType,
           faculty: data.faculty,
           graduationYear: data.graduationYear,
           bio: data.bio || null,
           ...(stored ? { avatarKey: stored.key } : {}),
-          ...(p.status === "approved"
-            ? {}
-            : {
-                status: "pending" as const,
-                submittedAt: new Date(),
-                rejectionReason: null,
-                resubmissionCount: isResubmission ? p.resubmissionCount + 1 : p.resubmissionCount,
-              }),
+          ...(first ? { status: "approved" as const, submittedAt: new Date(), approvedAt: new Date() } : {}),
         })
-        .where(eq(schema.profiles.userId, v.user.id));
-      if (p.status !== "approved") {
-        await tx.insert(schema.approvalEvents).values({
-          userId: v.user.id,
-          decision: isResubmission ? "resubmitted" : "submitted",
-        });
-        await audit(
-          { actorId: v.user.id, action: isResubmission ? "profile.resubmit" : "profile.submit", targetType: "profile", targetId: v.user.id },
-          tx,
-        );
-      }
+        .where(and(eq(schema.profiles.userId, v.user.id), eq(schema.profiles.status, p.status)));
+      if (first) await audit({ actorId: v.user.id, action: "profile.submit", targetType: "profile", targetId: v.user.id }, tx);
     });
     revalidatePath("/", "layout");
-    return { status: p.status === "approved" ? "approved" : "pending" };
+    return null;
   });
 }
 

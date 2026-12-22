@@ -49,9 +49,9 @@ const userRef = (name: string) =>
 export const accountType = pgEnum("account_type", ["student", "faculty", "staff"]);
 export const accountStatus = pgEnum("account_status", [
   "profile_incomplete", // email verified, profile not submitted
-  "pending", // waiting for manual admin approval
+  "pending", // no longer used: people go straight in after their profile (DEC-007)
   "approved",
-  "rejected", // may resubmit up to campus.settings.maxResubmissions times
+  "rejected", // no longer used
   "suspended",
 ]);
 export const connectionStatus = pgEnum("connection_status", ["pending", "accepted", "declined"]);
@@ -135,6 +135,8 @@ export const profiles = pgTable(
     hideFaculty: boolean("hide_faculty").notNull().default(false),
     hideYear: boolean("hide_year").notNull().default(false),
     // Server-controlled permissions. A badge never grants a permission.
+    /** An admin confirmed this person is faculty or staff. Until then no badge shows. */
+    roleVerified: boolean("role_verified").notNull().default(false),
     isAdmin: boolean("is_admin").notNull().default(false),
     isVerifiedOrganizer: boolean("is_verified_organizer").notNull().default(false),
     canCreateOfficialEvents: boolean("can_create_official_events").notNull().default(false), // D-07
@@ -192,6 +194,17 @@ export const loginAttempts = pgTable("login_attempts", {
   lockedUntil: ts("locked_until"),
   updatedAt: ts("updated_at").notNull().defaultNow(),
 });
+
+/** Spam limits: how often one person (or address) did something in the current window. */
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    bucket: text("bucket").primaryKey(),
+    count: integer("count").notNull().default(1),
+    resetsAt: ts("resets_at").notNull(),
+  },
+  (t) => [index("rate_limits_resets_idx").on(t.resetsAt)],
+);
 
 // ---------------------------------------------------------------------------
 // Social graph
@@ -601,7 +614,8 @@ export const moderationActions = pgTable(
   "moderation_actions",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    moderatorId: userRef("moderator_id").notNull(),
+    // Kept (as null) when the admin deletes their account, so the history survives.
+    moderatorId: uuid("moderator_id").references(() => authUsers.id, { onDelete: "set null" }),
     action: moderationAction("action").notNull(),
     targetType: reportTarget("target_type").notNull(),
     targetId: uuid("target_id").notNull(),

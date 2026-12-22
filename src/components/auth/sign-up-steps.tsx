@@ -4,10 +4,10 @@ import { motion } from "motion/react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 
-/** Sign-up is a real sequence (account, email code, profile, approval), so it is numbered. */
-export function SignUpSteps({ current }: { current: 0 | 1 | 2 | 3 }) {
+/** Sign-up is a real sequence (account, email code, profile), so it is numbered. */
+export function SignUpSteps({ current }: { current: 0 | 1 | 2 }) {
   const t = useTranslations("auth.steps");
-  const steps = [t("account"), t("verify"), t("profile"), t("approval")];
+  const steps = [t("account"), t("verify"), t("profile")];
   return (
     <ol className="mb-6 flex items-center gap-2" aria-label={t("label")}>
       {steps.map((s, i) => (

@@ -6,11 +6,10 @@ import { useTranslations } from "next-intl";
 import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
 
-export function AdminTabs({ counts }: { counts: { pending: number; reports: number; appeals: number } }) {
+export function AdminTabs({ counts }: { counts: { reports: number; appeals: number } }) {
   const t = useTranslations("admin.tabs");
   const pathname = usePathname();
   const tabs = [
-    { href: "/admin", label: t("approvals"), n: counts.pending },
     { href: "/admin/reports", label: t("reports"), n: counts.reports + counts.appeals },
     { href: "/admin/members", label: t("members"), n: 0 },
     { href: "/admin/audit", label: t("audit"), n: 0 },
@@ -18,7 +17,7 @@ export function AdminTabs({ counts }: { counts: { pending: number; reports: numb
   return (
     <nav className="scrollbar-none mt-4 flex gap-1 overflow-x-auto border-b border-border" aria-label={t("label")}>
       {tabs.map((tab) => {
-        const active = tab.href === "/admin" ? pathname === "/admin" : pathname.startsWith(tab.href);
+        const active = pathname.startsWith(tab.href);
         return (
           <Link
             key={tab.href}

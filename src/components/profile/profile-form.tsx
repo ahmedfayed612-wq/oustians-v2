@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { AnimatePresence, motion } from "motion/react";
 import { Camera, Check, X } from "lucide-react";
 import { checkHandleAction, submitProfileAction } from "@/actions/onboarding";
+import { shrinkImage } from "@/lib/upload";
 import { useErrorText } from "@/components/auth/use-error-text";
 import { FormAlert } from "@/components/auth/auth-stage";
 import { Avatar } from "@/components/ui/misc";
@@ -28,7 +29,7 @@ export function ProfileForm({
   redirectTo,
 }: {
   initial: ProfileFormValues;
-  mode: "setup" | "resubmit" | "edit";
+  mode: "setup" | "edit";
   redirectTo: string;
 }) {
   const t = useTranslations("profileForm");
@@ -63,6 +64,14 @@ export function ProfileForm({
       action={(form) =>
         start(async () => {
           setError(null);
+          const avatar = form.get("avatar");
+          if (avatar instanceof File && avatar.size > 0) {
+            try {
+              form.set("avatar", await shrinkImage(avatar));
+            } catch (e) {
+              return setError({ code: (e as Error).message });
+            }
+          }
           const res = await submitProfileAction(form);
           if (!res.ok) return setError({ code: res.error, field: res.field });
           router.replace(redirectTo);
@@ -197,7 +206,7 @@ export function ProfileForm({
       <Textarea label={t("bio")} name="bio" defaultValue={initial.bio} max={280} rows={3} hint={t("bioHint")} error={fieldErr("bio")} />
 
       <Button type="submit" size="lg" loading={pending} className="w-full">
-        {mode === "edit" ? t("save") : mode === "resubmit" ? t("resubmit") : t("submit")}
+        {mode === "edit" ? t("save") : t("submit")}
       </Button>
     </form>
   );

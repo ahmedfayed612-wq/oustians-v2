@@ -5,6 +5,7 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import { memberOrThrow } from "@/server/viewer";
 import { fail, run } from "@/server/action";
+import { limit } from "@/server/limit";
 import { areConnected, blockedEitherWay } from "@/server/graph";
 import {
   DELETE_ALL_WINDOW_MS,
@@ -69,6 +70,7 @@ export async function sendMessageAction(input: { id: string; conversationId: str
     input,
     async (d) => {
       const v = await memberOrThrow();
+      await limit(v.user.id, "message");
       const me = v.user.id;
       const c = await conversationFor(me, d.conversationId);
       if (!c) fail("not_found");
@@ -131,6 +133,7 @@ export async function deleteMessageAction(input: { id: string; forAll: boolean }
 export async function reactMessageAction(input: { id: string; emoji: string | null }) {
   return run(z.object({ id: uuid, emoji: z.string().min(1).max(16).nullable() }), input, async (d) => {
     const v = await memberOrThrow();
+    await limit(v.user.id, "reaction");
     const me = v.user.id;
     const [m] = await db.select().from(schema.messages).where(eq(schema.messages.id, d.id));
     if (!m || m.deletedForAllAt || !(await conversationFor(me, m.conversationId))) fail("not_found");

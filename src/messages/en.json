@@ -66,7 +66,7 @@
     "locked": "Too many wrong passwords. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
     "email_taken": "An account with this email already exists. Sign in instead.",
     "email_not_verified": "Verify your email first. We sent you a new code.",
-    "rate_limited": "Too many attempts. Wait a minute and try again.",
+    "rate_limited": "You’re doing that too often. Wait a while and try again.",
     "auth_unavailable": "Sign-in is unavailable right now. Try again shortly.",
     "code_invalid": "That code is wrong or has expired.",
     "handle_format": "Use 3–20 lowercase letters, numbers or underscores.",
@@ -74,14 +74,12 @@
     "faculty_required": "Enter your faculty.",
     "year_required": "Choose your graduation year.",
     "bio_long": "Keep your bio to 280 characters.",
-    "resubmissions_exhausted": "You’ve used all resubmissions. Contact support.",
     "not_editable": "This profile can’t be changed right now.",
     "image_missing": "Choose an image.",
     "image_too_large": "Images must be under 10 MB.",
     "image_invalid": "That file isn’t a supported image.",
     "image_too_small": "That image is too small.",
     "unauthenticated": "Sign in to continue.",
-    "not_approved": "Your account isn’t approved yet.",
     "forbidden": "You don’t have permission to do that.",
     "not_found": "This no longer exists.",
     "confirm_required": "Tick the box to confirm.",
@@ -101,21 +99,22 @@
     "duplicate": "That already exists.",
     "invalid": "That value isn’t allowed.",
     "owner_must_transfer": "Make someone else the owner before you leave.",
-    "conflict": "That didn’t go through. Try again."
+    "conflict": "That didn’t go through. Try again.",
+    "not_ready": "Finish setting up your account first.",
+    "image_unreadable": "We couldn’t open this photo. Try a JPG or a screenshot of it."
   },
   "auth": {
     "stage": {
       "brand": "Oustians",
       "headline": "Your campus, in one place.",
       "body": "Meet classmates, keep up with events, plan presentations and message the people you know at OUST.",
-      "footnote": "For OUST students, faculty and staff. Every account is reviewed by a person."
+      "footnote": "For OUST students, faculty and staff."
     },
     "steps": {
       "label": "Sign-up progress",
       "account": "Account",
       "verify": "Email",
-      "profile": "Profile",
-      "approval": "Approval"
+      "profile": "Profile"
     },
     "signIn": {
       "title": "Welcome back",
@@ -131,7 +130,7 @@
     },
     "signUp": {
       "title": "Create your account",
-      "subtitle": "We’ll email you a code, then you’ll set up your profile for review.",
+      "subtitle": "We’ll email you a code, then you’ll set up your profile.",
       "name": "Full name",
       "email": "Email",
       "password": "Password",
@@ -188,29 +187,13 @@
     "chooseYear": "Choose a year",
     "bio": "Bio",
     "bioHint": "Optional. What you study, what you’re into.",
-    "submit": "Send for review",
-    "resubmit": "Send again for review",
+    "submit": "Start using Oustians",
     "save": "Save profile"
   },
   "onboarding": {
     "profile": {
       "title": "Set up your profile",
-      "body": "An admin checks every new member. Use your real name and faculty so they can approve you."
-    },
-    "pending": {
-      "title": "You’re in the queue",
-      "body": "Thanks, {name}. An admin is reviewing your profile.",
-      "eta": "Usually within 2 days",
-      "tipNotify": "Keep this page open and it updates on its own, or sign in later to check.",
-      "tipEdit": "You can edit your profile any time after you’re approved."
-    },
-    "rejected": {
-      "title": "Your profile wasn’t approved",
-      "reasonLabel": "Reason from the admin",
-      "noReason": "No reason was given.",
-      "canResubmit": "Fix the details below and send it again. {count, plural, one {You have # resubmission left.} other {You have # resubmissions left.}}",
-      "exhaustedTitle": "No resubmissions left",
-      "exhaustedBody": "You’ve sent your profile the maximum number of times. Contact OUST student affairs to review your account."
+      "body": "Use your real name and faculty so classmates can find you."
     },
     "suspended": {
       "title": "Your account is suspended",
@@ -248,7 +231,7 @@
     "upcoming": "Coming up",
     "allEvents": "All events",
     "noEvents": "Nothing scheduled yet.",
-    "campusNote": "Only approved members of {campus} can see what you share here.",
+    "campusNote": "Only signed-in Oustians members can see what you share here.",
     "tabsLabel": "Post order",
     "tabs": {
       "foryou": "For you",
@@ -310,7 +293,7 @@
     "waitUploads": "Uploading…",
     "post": "Post",
     "posted": "Posted",
-    "audienceNote": "Approved OUST members can see your post. If your account is private, only your connections can."
+    "audienceNote": "Signed-in Oustians members can see your post. If your account is private, only your connections can."
   },
   "report": {
     "title": "Report",
@@ -660,7 +643,6 @@
     "title": "Admin",
     "tabs": {
       "label": "Admin sections",
-      "approvals": "Approvals",
       "members": "Members",
       "reports": "Reports",
       "audit": "Audit log"
@@ -668,35 +650,9 @@
     "status": {
       "profile_incomplete": "No profile",
       "pending": "Pending",
-      "approved": "Approved",
+      "approved": "Active",
       "rejected": "Rejected",
       "suspended": "Suspended"
-    },
-    "approvals": {
-      "count": "{count, plural, =0 {No one waiting} one {# person waiting} other {# people waiting}}",
-      "emptyTitle": "No one is waiting",
-      "emptyBody": "New sign-ups appear here for review.",
-      "submitted": "Submitted",
-      "resubmitted": "Resubmission {count}",
-      "lastReason": "Last time: {reason}",
-      "type": "Type",
-      "faculty": "Faculty",
-      "year": "Graduation",
-      "approve": "Approve",
-      "approved": "{name} approved",
-      "reject": "Ask for changes",
-      "rejected": "Sent back to {name}",
-      "reasonTitle": "What needs to change?",
-      "reasonShown": "They’ll see this message on their screen.",
-      "reasonPlaceholder": "Explain what to fix",
-      "preset": {
-        "name": "Use your real full name.",
-        "photo": "Use a clear photo of your face.",
-        "faculty": "Enter your OUST faculty.",
-        "notOust": "We couldn’t confirm you study or work at OUST."
-      },
-      "confirmReject": "Send back",
-      "cancel": "Cancel"
     },
     "members": {
       "search": "Search members",
@@ -706,7 +662,11 @@
       "official": "Can post official events",
       "updated": "Updated",
       "lift": "Lift suspension",
-      "reasonPrompt": "Reason for this change"
+      "reasonPrompt": "Reason for this change",
+      "role": {
+        "faculty": "Confirmed faculty",
+        "staff": "Confirmed staff"
+      }
     },
     "reports": {
       "queue": "Open reports",

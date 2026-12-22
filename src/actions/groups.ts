@@ -6,6 +6,7 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import { memberOrThrow } from "@/server/viewer";
 import { fail, run } from "@/server/action";
+import { limit } from "@/server/limit";
 import { areConnected } from "@/server/graph";
 import { activeGroup } from "@/server/groups";
 import { notify } from "@/server/notify";
@@ -19,6 +20,7 @@ export async function createGroupAction(input: { title: string; subject: string;
     input,
     async (d) => {
       const v = await memberOrThrow();
+      await limit(v.user.id, "group");
       const id = await db.transaction(async (tx) => {
         const [g] = await tx
           .insert(schema.presentationGroups)
@@ -37,6 +39,7 @@ export async function createGroupAction(input: { title: string; subject: string;
 export async function inviteToGroupAction(input: { groupId: string; userIds: string[] }) {
   return run(z.object({ groupId: uuid, userIds: z.array(uuid).min(1).max(10) }), input, async (d) => {
     const v = await memberOrThrow();
+    await limit(v.user.id, "groupInvite", d.userIds.length);
     const g = await activeGroup(d.groupId);
     if (!g || g.ownerId !== v.user.id) fail("forbidden");
     for (const uid of d.userIds) if (!(await areConnected(v.user.id, uid))) fail("not_connected");

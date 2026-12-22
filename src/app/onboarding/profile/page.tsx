@@ -20,7 +20,7 @@ export default async function ProfileSetupPage() {
       <p className="mb-8 mt-2 text-muted-foreground">{t("body")}</p>
       <ProfileForm
         mode="setup"
-        redirectTo="/onboarding/pending"
+        redirectTo="/"
         initial={{
           displayName: p.displayName ?? v.user.name,
           handle: p.handle ?? "",

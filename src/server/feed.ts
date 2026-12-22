@@ -137,7 +137,7 @@ export async function getAuthors(ids: string[]): Promise<Map<string, AuthorDTO>>
         name: p.displayName ?? "",
         handle: p.handle ?? "",
         avatarUrl: sign(p.avatarKey),
-        verified: p.accountType !== "student" || p.isVerifiedOrganizer,
+        verified: (p.accountType !== "student" && p.roleVerified) || p.isVerifiedOrganizer,
         organizer: p.isVerifiedOrganizer,
         accountType: p.accountType,
       },

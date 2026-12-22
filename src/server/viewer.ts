@@ -49,20 +49,18 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
   return { user, profile, campus };
 });
 
-/** The path a viewer belongs on, given where they are in sign-up and approval. */
+/** The path a viewer belongs on, given where they are in sign-up. */
 export function gatePathFor(v: Viewer | null): string | null {
   if (!v) return "/auth/sign-in";
   if (!v.user.emailVerified) return "/auth/verify-email";
   const p = v.profile;
   if (p.deletionRequestedAt) return "/onboarding/deletion";
   if (p.status === "suspended" && (!p.suspendedUntil || p.suspendedUntil > new Date())) return "/onboarding/suspended";
-  if (p.status === "profile_incomplete") return "/onboarding/profile";
-  if (p.status === "pending") return "/onboarding/pending";
-  if (p.status === "rejected") return "/onboarding/rejected";
+  if (p.status !== "approved" && p.status !== "suspended") return "/onboarding/profile";
   return null;
 }
 
-/** For pages inside the app: approved members only. */
+/** For pages inside the app: people who finished sign-up. */
 export async function requireMember(): Promise<Viewer> {
   const v = await getViewer();
   const gate = gatePathFor(v);
@@ -88,7 +86,7 @@ export class ActionError extends Error {
 export async function memberOrThrow(): Promise<Viewer> {
   const v = await getViewer();
   if (!v) throw new ActionError("unauthenticated");
-  if (gatePathFor(v)) throw new ActionError("not_approved");
+  if (gatePathFor(v)) throw new ActionError("not_ready");
   return v;
 }
 

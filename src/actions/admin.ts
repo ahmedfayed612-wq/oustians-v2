@@ -12,63 +12,9 @@ import { notify } from "@/server/notify";
 const uuid = z.string().uuid();
 
 // ---------------------------------------------------------------------------
-// Approval queue
-// ---------------------------------------------------------------------------
-export async function decideApprovalAction(input: { userId: string; decision: "approve" | "reject"; reason?: string }) {
-  return run(
-    z.object({
-      userId: uuid,
-      decision: z.enum(["approve", "reject"]),
-      reason: z.string().trim().max(500).optional(),
-    }),
-    input,
-    async ({ userId, decision, reason }) => {
-      const admin = await adminOrThrow();
-      if (decision === "reject" && !reason) fail("reason_required");
-      await db.transaction(async (tx) => {
-        const [p] = await tx
-          .select({ status: schema.profiles.status })
-          .from(schema.profiles)
-          .where(eq(schema.profiles.userId, userId))
-          .for("update");
-        if (!p) fail("not_found");
-        if (p.status !== "pending") fail("not_editable");
-        await tx
-          .update(schema.profiles)
-          .set(
-            decision === "approve"
-              ? { status: "approved", approvedAt: new Date(), rejectionReason: null }
-              : { status: "rejected", rejectionReason: reason ?? null },
-          )
-          .where(eq(schema.profiles.userId, userId));
-        await tx.insert(schema.approvalEvents).values({
-          userId,
-          actorId: admin.user.id,
-          decision: decision === "approve" ? "approved" : "rejected",
-          reason: reason ?? null,
-        });
-        await audit(
-          {
-            actorId: admin.user.id,
-            action: decision === "approve" ? "approval.approve" : "approval.reject",
-            targetType: "profile",
-            targetId: userId,
-            reason,
-          },
-          tx,
-        );
-        await notify({ userId, actorId: admin.user.id, kind: decision === "approve" ? "account_approved" : "account_rejected" }, tx);
-      });
-      revalidatePath("/admin");
-      return null;
-    },
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Roles and badges (server-controlled permissions)
 // ---------------------------------------------------------------------------
-const roleFields = ["isAdmin", "isVerifiedOrganizer", "canCreateOfficialEvents"] as const;
+const roleFields = ["isAdmin", "roleVerified", "isVerifiedOrganizer", "canCreateOfficialEvents"] as const;
 
 export async function setRoleAction(input: { userId: string; field: (typeof roleFields)[number]; value: boolean; reason: string }) {
   return run(
@@ -246,9 +192,8 @@ export async function decideAppealAction(input: { actionId: string; decision: "u
 /** Count used by the admin nav. */
 export async function adminCounts() {
   await adminOrThrow();
-  const [r] = await db.execute<{ pending: number; reports: number; appeals: number }>(sql`
+  const [r] = await db.execute<{ reports: number; appeals: number }>(sql`
     select
-      (select count(*)::int from profiles where status = 'pending') as pending,
       (select count(*)::int from reports where status = 'open') as reports,
       (select count(*)::int from moderation_actions where appealed_at is not null and appeal_decision is null) as appeals
   `).then((x) => x.rows);

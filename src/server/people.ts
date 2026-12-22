@@ -13,6 +13,7 @@ export type ProfileView = {
   avatarUrl: string | null;
   coverUrl: string | null;
   accountType: "student" | "faculty" | "staff";
+  roleVerified: boolean;
   bio: string | null;
   faculty: string | null;
   graduationYear: number | null;
@@ -73,7 +74,8 @@ export async function getProfileByHandle(me: string, handle: string, retryDays: 
     bio: full && (self || !p.hideBio) ? p.bio : null,
     faculty: full && (self || !p.hideFaculty) ? p.faculty : null,
     graduationYear: full && (self || !p.hideYear) ? p.graduationYear : null,
-    verified: p.accountType !== "student" || p.isVerifiedOrganizer,
+    verified: (p.accountType !== "student" && p.roleVerified) || p.isVerifiedOrganizer,
+    roleVerified: p.roleVerified,
     organizer: p.isVerifiedOrganizer,
     isAdmin: p.isAdmin,
     isPrivate: p.isPrivate,

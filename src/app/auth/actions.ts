@@ -5,6 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { auth } from "@/lib/auth/server";
+import { addressKey, emailKey, overLimit } from "@/server/limit";
 
 export type AuthFormState = {
   error?: string;
@@ -40,6 +41,9 @@ function mapAuthError(err: AuthErr): string {
   return "auth_unavailable";
 }
 
+/** Each code is an email to someone: stop one person, or one address, sending many. */
+const tooManyCodes = async (email: string) => (await overLimit(emailKey(email), "codeEmail")) || (await overLimit(await addressKey(), "codeAddress"));
+
 const lockSettings = async () => {
   const [c] = await db
     .select({ settings: schema.campuses.settings })
@@ -65,6 +69,7 @@ export async function signUpAction(_: AuthFormState, form: FormData): Promise<Au
     const i = parsed.error.issues[0];
     return { error: i.message, field: String(i.path[0]), values };
   }
+  if (await overLimit(await addressKey(), "signUpAddress")) return { error: "rate_limited", values };
   const { error } = await auth.signUp.email({
     name: parsed.data.name,
     email: parsed.data.email,
@@ -97,6 +102,7 @@ export async function signInAction(_: AuthFormState, form: FormData): Promise<Au
   if (error) {
     const code = mapAuthError(error);
     if (code === "email_not_verified") {
+      if (await tooManyCodes(key)) return { error: "rate_limited", values };
       await auth.emailOtp.sendVerificationOtp({ email: key, type: "email-verification" });
       redirect(`/auth/verify-email?email=${encodeURIComponent(key)}&resent=1`);
     }
@@ -136,6 +142,7 @@ export async function signInAction(_: AuthFormState, form: FormData): Promise<Au
 export async function verifyEmailAction(_: AuthFormState, form: FormData): Promise<AuthFormState> {
   const parsed = z.object({ email, otp }).safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (await overLimit(emailKey(parsed.data.email), "codeCheck")) return { error: "rate_limited" };
   const { error } = await auth.emailOtp.verifyEmail({ email: parsed.data.email, otp: parsed.data.otp });
   if (error) return { error: mapAuthError(error) === "rate_limited" ? "rate_limited" : "code_invalid" };
   // Auto sign-in after verification is on for this branch; the gate sends the
@@ -148,6 +155,7 @@ export async function resendCodeAction(_: AuthFormState, form: FormData): Promis
     Object.fromEntries(form),
   );
   if (!parsed.success) return { error: "email_invalid" };
+  if (await tooManyCodes(parsed.data.email)) return { error: "rate_limited" };
   const { error } = await auth.emailOtp.sendVerificationOtp({ email: parsed.data.email, type: parsed.data.purpose });
   if (error) return { error: mapAuthError(error) };
   return { info: "code_sent" };
@@ -159,6 +167,7 @@ export async function resendCodeAction(_: AuthFormState, form: FormData): Promis
 export async function forgotPasswordAction(_: AuthFormState, form: FormData): Promise<AuthFormState> {
   const parsed = z.object({ email }).safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: "email_invalid", field: "email" };
+  if (await tooManyCodes(parsed.data.email)) return { error: "rate_limited" };
   // Same response whether or not the account exists.
   await auth.emailOtp.sendVerificationOtp({ email: parsed.data.email, type: "forget-password" });
   redirect(`/auth/reset-password?email=${encodeURIComponent(parsed.data.email)}`);
@@ -170,6 +179,7 @@ export async function resetPasswordAction(_: AuthFormState, form: FormData): Pro
     const i = parsed.error.issues[0];
     return { error: i.message, field: String(i.path[0]) };
   }
+  if (await overLimit(emailKey(parsed.data.email), "codeCheck")) return { error: "rate_limited" };
   const { error } = await auth.emailOtp.resetPassword(parsed.data);
   if (error) return { error: mapAuthError(error) === "password_weak" ? "password_weak" : "code_invalid" };
   await db.delete(schema.loginAttempts).where(eq(schema.loginAttempts.email, parsed.data.email));

@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { DeleteObjectsCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectsCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import sharp, { type Metadata } from "sharp";
 import { fail } from "./action";
@@ -90,6 +90,19 @@ export async function deleteObjects(keys: string[]) {
     await s3.send(
       new DeleteObjectsCommand({ Bucket, Delete: { Objects: list.slice(i, i + 1000).map((Key) => ({ Key })), Quiet: true } }),
     );
+  }
+}
+
+/** Every file a person ever uploaded, including ones no row points to any more. */
+export async function deleteOwnedObjects(userId: string) {
+  for (const kind of Object.keys(LIMITS)) {
+    for (;;) {
+      const page = await s3.send(new ListObjectsV2Command({ Bucket, Prefix: `${kind}/${userId}/` }));
+      const keys = (page.Contents ?? []).flatMap((o) => (o.Key ? [o.Key] : []));
+      if (!keys.length) break;
+      const res = await s3.send(new DeleteObjectsCommand({ Bucket, Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true } }));
+      if (res.Errors?.length) throw new Error(`could not delete ${res.Errors.length} files`);
+    }
   }
 }
 
