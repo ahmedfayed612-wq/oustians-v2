@@ -3,6 +3,7 @@ import { and, desc, eq, ne, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { activeMember, blockedEitherWay, connectedTo, relationBetween, type Relation } from "./graph";
 import { getAuthors, type AuthorDTO } from "./feed";
+import { closenessOf, pointsCte } from "./ranking";
 import { signedUrl } from "./storage";
 
 export type ProfileView = {
@@ -93,7 +94,7 @@ export async function listConnections(me: string, userId: string, limit = 200) {
     order by c.responded_at desc nulls last limit ${limit}`);
   const ids = rows.rows.map((r) => r.id);
   const visible = ids.length
-    ? await db.execute<{ id: string }>(sql`select p.user_id as id from profiles p where p.user_id = any(${ids}::uuid[]) and ${activeMember} and not ${blockedEitherWay(me, sql`p.user_id`)}`)
+    ? await db.execute<{ id: string }>(sql`select p.user_id as id from profiles p where p.user_id = any(${sql.param(ids)}::uuid[]) and ${activeMember} and not ${blockedEitherWay(me, sql`p.user_id`)}`)
     : { rows: [] };
   const okIds = new Set(visible.rows.map((r) => r.id));
   const authors = await getAuthors(ids.filter((i) => okIds.has(i)));
@@ -111,23 +112,31 @@ export async function pendingRequests(me: string) {
   return rows.map((r) => a.get(r.requester)!).filter(Boolean);
 }
 
-/** Search approved OUST members by name or handle (trigram index). Blocks hidden both ways. */
+/**
+ * Search approved OUST members by name or handle (trigram index). Arabic
+ * spelling variants match (fold_name). Exact handle first, then names with a
+ * word starting with the text, then the people you know best. Blocks hidden both ways.
+ */
 export async function searchPeople(me: string, q: string, limit = 30) {
   const term = q.trim().replace(/^@/, "");
   if (term.length < 2) return [];
-  const like = `%${term.replace(/[%_\\]/g, (m) => "\\" + m)}%`;
+  const safe = term.replace(/[%_\\]/g, (m) => "\\" + m);
   const rows = await db.execute<{ id: string; mutuals: number; faculty: string | null }>(sql`
+    with ${pointsCte(me)}
     select p.user_id as id,
       case when p.hide_faculty or p.is_private then null else p.faculty end as faculty,
       (select count(*)::int from connections a join connections b
          on (case when a.user_low = ${me} then a.user_high else a.user_low end) = (case when b.user_low = p.user_id then b.user_high else b.user_low end)
        where a.status = 'accepted' and b.status = 'accepted'
          and (a.user_low = ${me} or a.user_high = ${me}) and (b.user_low = p.user_id or b.user_high = p.user_id)) as mutuals
-    from profiles p
+    from profiles p left join points pt on pt.who = p.user_id
     where ${activeMember} and p.user_id <> ${me}
       and not ${blockedEitherWay(me, sql`p.user_id`)}
-      and (p.display_name ilike ${like} or p.handle ilike ${like})
-    order by (lower(p.handle) = lower(${term})) desc, similarity(coalesce(p.display_name,'') || ' ' || coalesce(p.handle,''), ${term}) desc
+      and (fold_name(p.display_name) like '%' || fold_name(${safe}) || '%' or p.handle ilike ${`%${safe}%`})
+    order by (lower(p.handle) = lower(${term})) desc,
+      (' ' || fold_name(p.display_name) like '% ' || fold_name(${safe}) || '%' or p.handle ilike ${`${safe}%`}) desc,
+      ${closenessOf(sql`pt.pts`)} desc, mutuals desc,
+      similarity(coalesce(p.display_name,'') || ' ' || coalesce(p.handle,''), ${term}) desc
     limit ${limit}`);
   const a = await getAuthors(rows.rows.map((r) => r.id));
   return rows.rows.map((r) => ({ ...a.get(r.id)!, mutuals: r.mutuals, faculty: r.faculty }));

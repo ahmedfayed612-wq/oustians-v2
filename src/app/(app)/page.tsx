@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { requireMember } from "@/server/viewer";
-import { getFeed, getSuggestions } from "@/server/feed";
+import { getFeed, getForYou, getSuggestions } from "@/server/feed";
 import { getStoryGroups } from "@/server/stories";
 import { listEvents } from "@/server/events";
 import { signedUrl } from "@/server/storage";
@@ -12,12 +12,25 @@ import { EventCard } from "@/components/events/event-card";
 import { OnboardingChecklist } from "@/components/profile/onboarding-checklist";
 import { Avatar, EmptyState } from "@/components/ui/misc";
 import { onboardingProgress } from "@/server/onboarding";
+import { cn } from "@/lib/utils";
 
-export default async function HomePage() {
+/** For you, or Latest when asked for. With nothing left to rank, For you continues with the latest posts. */
+async function homeFeed(me: string, campusId: string, latest: boolean) {
+  if (latest) return { ...(await getFeed(me, campusId, null)), caughtUp: false };
+  const top = await getForYou(me, campusId, null);
+  if (!top.caughtUp) return top;
+  const rest = await getFeed(me, campusId, null);
+  const shown = new Set(top.posts.map((p) => p.id));
+  return { posts: [...top.posts, ...rest.posts.filter((p) => !shown.has(p.id))], nextCursor: rest.nextCursor, caughtUp: true };
+}
+
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }) {
   const v = await requireMember();
   const t = await getTranslations("home");
+  const tab = (await searchParams).tab === "latest" ? "latest" : "foryou";
+  const since = new Date().toISOString();
   const [feed, suggestions, stories, events, avatarUrl, progress] = await Promise.all([
-    getFeed(v.user.id, v.campus.id, null),
+    homeFeed(v.user.id, v.campus.id, tab === "latest"),
     getSuggestions(v.user.id, 8),
     getStoryGroups(v.user.id),
     listEvents(v.user.id, v.campus.id, { limit: 4 }),
@@ -26,7 +39,7 @@ export default async function HomePage() {
   ]);
   const name = v.profile.displayName ?? "";
   return (
-    <div className="mx-auto grid max-w-6xl gap-6 px-4 py-4 md:px-6 md:py-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+    <div className="mx-auto grid max-w-6xl grid-cols-1 gap-6 px-4 py-4 md:px-6 md:py-6 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="mx-auto flex w-full max-w-[640px] flex-col gap-4">
         <StoryTray groups={stories} />
         {progress && <OnboardingChecklist progress={progress} />}
@@ -37,7 +50,32 @@ export default async function HomePage() {
           <Avatar src={avatarUrl} name={name} size={40} />
           <span className="flex-1 rounded-full bg-secondary px-4 py-2.5 text-muted-foreground">{t("composePrompt", { name: name.split(" ")[0] })}</span>
         </Link>
+        <nav className="flex gap-1 rounded-md bg-secondary p-1" aria-label={t("tabsLabel")}>
+          {(["foryou", "latest"] as const).map((k) => (
+            <Link
+              key={k}
+              href={k === "latest" ? "/?tab=latest" : "/"}
+              aria-current={tab === k ? "page" : undefined}
+              className={cn("flex-1 rounded-sm py-2 text-center text-sm font-medium", tab === k ? "bg-card shadow-sm" : "text-muted-foreground hover:text-foreground")}
+            >
+              {t(`tabs.${k}`)}
+            </Link>
+          ))}
+        </nav>
         <FeedList
+          key={tab}
+          since={since}
+          note={feed.caughtUp ? <p className="mb-4 px-1 text-sm text-muted-foreground">{t("caughtUp")}</p> : undefined}
+          end={
+            tab === "foryou" && !feed.caughtUp ? (
+              <p className="py-10 text-center text-sm text-muted-foreground">
+                {t("forYouEnd")}{" "}
+                <Link href="/?tab=latest" className="font-semibold text-primary hover:underline">
+                  {t("seeLatest")}
+                </Link>
+              </p>
+            ) : undefined
+          }
           initial={feed.posts}
           initialCursor={feed.nextCursor}
           suggestions={<SuggestionRow items={suggestions} />}

@@ -4,11 +4,12 @@ import { revalidatePath } from "next/cache";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
-import { memberOrThrow } from "@/server/viewer";
+import { adminOrThrow, memberOrThrow } from "@/server/viewer";
 import { fail, run } from "@/server/action";
 import { canSeeAuthor } from "@/server/graph";
 import { deleteObjects, ownsKey } from "@/server/storage";
-import { getComments, getFeed, getPost } from "@/server/feed";
+import { audit } from "@/server/audit";
+import { getComments, getFeed, getForYou, getPost, isForYouCursor } from "@/server/feed";
 import { notify } from "@/server/notify";
 
 const uuid = z.string().uuid();
@@ -22,6 +23,7 @@ const image = z.object({
 export async function loadFeedAction(cursor: string | null, authorId?: string) {
   return run(z.object({ cursor: z.string().max(200).nullable(), authorId: uuid.optional() }), { cursor, authorId }, async (d) => {
     const v = await memberOrThrow();
+    if (isForYouCursor(d.cursor)) return getForYou(v.user.id, v.campus.id, d.cursor);
     return getFeed(v.user.id, v.campus.id, d.cursor, d.authorId);
   });
 }
@@ -81,6 +83,29 @@ export async function restorePostAction(postId: string) {
       .update(schema.posts)
       .set({ deletedAt: null })
       .where(and(eq(schema.posts.id, id), eq(schema.posts.authorId, v.user.id), sql`${schema.posts.deletedAt} > now() - interval '1 minute'`));
+    return null;
+  });
+}
+
+/** Admins only: keep one post above everyone's ranked feed for three days, or take it down. */
+export async function pinPostAction(input: { postId: string; pinned: boolean }) {
+  return run(z.object({ postId: uuid, pinned: z.boolean() }), input, async (d) => {
+    const v = await adminOrThrow();
+    await db.transaction(async (tx) => {
+      const [post] = await tx
+        .select({ id: schema.posts.id })
+        .from(schema.posts)
+        .where(and(eq(schema.posts.id, d.postId), eq(schema.posts.campusId, v.campus.id), isNull(schema.posts.deletedAt), isNull(schema.posts.hiddenAt)));
+      if (!post) fail("not_found");
+      // One pinned post per campus.
+      await tx
+        .update(schema.posts)
+        .set({ pinnedUntil: null })
+        .where(and(eq(schema.posts.campusId, v.campus.id), d.pinned ? sql`${schema.posts.pinnedUntil} is not null` : eq(schema.posts.id, d.postId)));
+      if (d.pinned) await tx.update(schema.posts).set({ pinnedUntil: sql`now() + interval '3 days'` }).where(eq(schema.posts.id, d.postId));
+      await audit({ actorId: v.user.id, action: d.pinned ? "post.pinned" : "post.unpinned", targetType: "post", targetId: d.postId }, tx);
+    });
+    revalidatePath("/");
     return null;
   });
 }

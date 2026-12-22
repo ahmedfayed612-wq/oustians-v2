@@ -248,7 +248,15 @@
     "upcoming": "Coming up",
     "allEvents": "All events",
     "noEvents": "Nothing scheduled yet.",
-    "campusNote": "Only approved members of {campus} can see what you share here."
+    "campusNote": "Only approved members of {campus} can see what you share here.",
+    "tabsLabel": "Post order",
+    "tabs": {
+      "foryou": "For you",
+      "latest": "Latest"
+    },
+    "caughtUp": "You’ve seen everything new. Here are the latest posts.",
+    "forYouEnd": "That’s everything picked for you.",
+    "seeLatest": "See latest"
   },
   "feed": {
     "label": "Posts",
@@ -277,7 +285,12 @@
     "replyingTo": "Replying to {name}",
     "cancelReply": "Cancel",
     "writeComment": "Write a comment",
-    "sendComment": "Post comment"
+    "sendComment": "Post comment",
+    "pinned": "Pinned",
+    "pin": "Pin for 3 days",
+    "unpin": "Unpin",
+    "pinnedToast": "Pinned to the top of the feed for 3 days",
+    "unpinnedToast": "Post unpinned"
   },
   "reactions": {
     "label": "React",
@@ -405,7 +418,8 @@
     "scope": {
       "upcoming": "Upcoming",
       "mine": "Going",
-      "past": "Past"
+      "past": "Past",
+      "foryou": "For you"
     },
     "categoryLabel": "Category",
     "all": "All",
@@ -423,7 +437,8 @@
     "empty": {
       "upcoming": "No upcoming events",
       "mine": "You haven’t RSVP’d to anything yet",
-      "past": "No past events"
+      "past": "No past events",
+      "foryou": "No events to suggest right now"
     },
     "emptyBody": "Create one and invite campus.",
     "cancelled": "Cancelled",

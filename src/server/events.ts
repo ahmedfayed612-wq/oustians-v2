@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { blockedEitherWay } from "./graph";
+import { closenessOf, pointsCte } from "./ranking";
 import { getAuthors, type AuthorDTO } from "./feed";
 import { signMany } from "./storage";
 
@@ -30,7 +31,7 @@ export type EventDTO = {
 export async function listEvents(
   me: string,
   campusId: string,
-  opts: { category?: string; scope?: "upcoming" | "mine" | "past"; limit?: number; isAdmin?: boolean } = {},
+  opts: { category?: string; scope?: "upcoming" | "foryou" | "mine" | "past"; limit?: number; isAdmin?: boolean } = {},
 ) {
   const scope = opts.scope ?? "upcoming";
   const rows = await db
@@ -51,13 +52,33 @@ export async function listEvents(
               sql`exists (select 1 from event_rsvps r where r.event_id = ${schema.events.id} and r.user_id = ${me})`,
             )
           : undefined,
+        // No point suggesting what you can't join.
+        scope === "foryou"
+          ? sql`${schema.events.cancelledAt} is null and (${schema.events.capacity} is null or ${schema.events.goingCount} < ${schema.events.capacity})`
+          : undefined,
       ),
     )
     .orderBy(
-      ...(scope === "past" ? [desc(schema.events.startsAt)] : [desc(schema.events.isPinned), asc(schema.events.startsAt)]),
+      ...(scope === "foryou" ? [desc(eventScore(me)), asc(schema.events.startsAt)] : scope === "past" ? [desc(schema.events.startsAt)] : [desc(schema.events.isPinned), asc(schema.events.startsAt)]),
     )
     .limit(opts.limit ?? 50);
   return hydrateEvents(me, rows, opts.isAdmin);
+}
+
+/**
+ * SQL: friends going (up to 4), how close you are to the organizer and whether
+ * they share your faculty, minus a little for each day until it starts.
+ */
+function eventScore(me: string) {
+  const e = schema.events;
+  return sql`(
+    0.5 * least(4, (select count(*) from event_rsvps r join connections c
+        on c.status = 'accepted' and c.user_low = least(r.user_id, ${me}::uuid) and c.user_high = greatest(r.user_id, ${me}::uuid)
+        where r.event_id = ${e.id} and r.status = 'going' and r.user_id <> ${me}::uuid))
+    + 1.5 * coalesce((with ${pointsCte(me)} select ${closenessOf(sql`pts`)} from points where who = ${e.creatorId}), 0)
+    + 0.5 * (select count(*) from profiles o, profiles w where o.user_id = ${e.creatorId} and w.user_id = ${me}::uuid
+        and o.user_id <> w.user_id and o.faculty = w.faculty and not o.hide_faculty and not o.is_private)
+    - 0.1 * greatest(0, extract(epoch from ${e.startsAt} - now()) / 86400))`;
 }
 
 export async function getEvent(me: string, id: string, isAdmin = false) {

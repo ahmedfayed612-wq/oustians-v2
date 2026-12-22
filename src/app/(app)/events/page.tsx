@@ -17,7 +17,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
   const t = await getTranslations("events");
   const sp = await searchParams;
   const category = EVENT_CATEGORIES.includes(sp.c as (typeof EVENT_CATEGORIES)[number]) ? sp.c : undefined;
-  const scope = sp.s === "mine" || sp.s === "past" ? sp.s : "upcoming";
+  const scope = sp.s === "mine" || sp.s === "past" || sp.s === "foryou" ? sp.s : "upcoming";
   const events = await listEvents(v.user.id, v.campus.id, { category, scope, isAdmin: v.profile.isAdmin });
   const official = events.filter((e) => e.isOfficial && e.isPinned && scope === "upcoming" && !category);
   const rest = events.filter((e) => !official.includes(e));
@@ -38,7 +38,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
         </Link>
       </div>
       <nav className="mt-4 flex gap-1 rounded-md bg-secondary p-1" aria-label={t("scopeLabel")}>
-        {(["upcoming", "mine", "past"] as const).map((s) => (
+        {(["upcoming", "foryou", "mine", "past"] as const).map((s) => (
           <Link
             key={s}
             href={href({ c: category, s })}

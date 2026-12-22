@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { canSeeAuthor, connectedTo } from "./graph";
-import { getAuthors, type AuthorDTO } from "./feed";
+import { getAuthors, getCloseness, type AuthorDTO } from "./feed";
 import { signMany } from "./storage";
 
 export type StoryDTO = { id: string; url: string; width: number; height: number; createdAt: string; seen: boolean };
@@ -27,7 +27,11 @@ export async function getStoryGroups(me: string): Promise<StoryGroup[]> {
     )
     .orderBy(asc(schema.stories.createdAt))
     .limit(500);
-  const [authors, sign] = await Promise.all([getAuthors(rows.map((r) => r.s.authorId)), signMany(rows.map((r) => r.s.storageKey), 1800)]);
+  const [authors, sign, closeness] = await Promise.all([
+    getAuthors(rows.map((r) => r.s.authorId)),
+    signMany(rows.map((r) => r.s.storageKey), 1800),
+    rows.length ? getCloseness(me) : new Map<string, number>(),
+  ]);
   const groups = new Map<string, StoryGroup>();
   for (const { s, seen } of rows) {
     const g = groups.get(s.authorId) ?? { author: authors.get(s.authorId)!, stories: [], allSeen: true, mine: s.authorId === me };
@@ -35,10 +39,13 @@ export async function getStoryGroups(me: string): Promise<StoryGroup[]> {
     g.allSeen = g.allSeen && seen;
     groups.set(s.authorId, g);
   }
-  // Yours first, then unseen, then most recent.
-  return [...groups.values()].sort((a, b) =>
-    a.mine !== b.mine ? (a.mine ? -1 : 1) : a.allSeen !== b.allSeen ? (a.allSeen ? 1 : -1) : b.stories.at(-1)!.createdAt.localeCompare(a.stories.at(-1)!.createdAt),
-  );
+  // Yours first, then unseen, then the people you interact with most, then most recent.
+  const near = (g: StoryGroup) => closeness.get(g.author.id) ?? 0;
+  return [...groups.values()].sort((a, b) => {
+    if (a.mine !== b.mine) return a.mine ? -1 : 1;
+    if (a.allSeen !== b.allSeen) return a.allSeen ? 1 : -1;
+    return (a.allSeen ? 0 : near(b) - near(a)) || b.stories.at(-1)!.createdAt.localeCompare(a.stories.at(-1)!.createdAt);
+  });
 }
 
 export async function markStorySeen(me: string, storyId: string) {

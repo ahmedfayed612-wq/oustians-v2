@@ -5,8 +5,8 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { AnimatePresence, motion } from "motion/react";
-import { Ellipsis, Flag, MessageSquare, Trash } from "lucide-react";
-import { deletePostAction, restorePostAction } from "@/actions/feed";
+import { Ellipsis, Flag, MessageSquare, Pin, PinOff, Trash } from "lucide-react";
+import { deletePostAction, pinPostAction, restorePostAction } from "@/actions/feed";
 import type { PostDTO } from "@/server/feed";
 import { Avatar, VerifiedTick } from "@/components/ui/misc";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/dialog";
@@ -114,7 +114,17 @@ export function PostCard({ post, onRemoved, defaultOpenComments }: { post: PostD
   const [commentCount, setCommentCount] = useState(post.commentCount);
   const [viewer, setViewer] = useState<number | null>(null);
   const [hidden, setHidden] = useState(false);
+  const [pinned, setPinned] = useState(post.pinned);
   const [, start] = useTransition();
+
+  const togglePin = () =>
+    start(async () => {
+      const next = !pinned;
+      const res = await pinPostAction({ postId: post.id, pinned: next });
+      if (!res.ok) return void toast.error(errorText(res.error) ?? "");
+      setPinned(next);
+      toast.success(t(next ? "pinnedToast" : "unpinnedToast"));
+    });
 
   const remove = () => {
     setHidden(true);
@@ -145,6 +155,12 @@ export function PostCard({ post, onRemoved, defaultOpenComments }: { post: PostD
           className="rounded-lg border border-border bg-card p-4 shadow-sm md:p-5"
           aria-labelledby={`post-${post.id}-by`}
         >
+          {pinned && (
+            <p className="mb-3 flex items-center gap-1.5 text-xs font-semibold text-primary">
+              <Pin className="size-3.5" aria-hidden />
+              {t("pinned")}
+            </p>
+          )}
           <header className="flex items-start justify-between gap-3">
             <div id={`post-${post.id}-by`} className="min-w-0 flex-1">
               <AuthorLine author={post.author} at={post.createdAt} />
@@ -157,6 +173,11 @@ export function PostCard({ post, onRemoved, defaultOpenComments }: { post: PostD
                 <Ellipsis className="size-5" aria-hidden />
               </MenuTrigger>
               <MenuContent>
+                {post.canPin && (
+                  <MenuItem onSelect={togglePin} icon={pinned ? <PinOff className="size-4" aria-hidden /> : <Pin className="size-4" aria-hidden />}>
+                    {t(pinned ? "unpin" : "pin")}
+                  </MenuItem>
+                )}
                 {post.mine ? (
                   <MenuItem destructive onSelect={remove} icon={<Trash className="size-4" aria-hidden />}>
                     {t("delete")}

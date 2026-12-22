@@ -8,6 +8,7 @@ import { loadFeedAction } from "@/actions/feed";
 import type { PostDTO } from "@/server/feed";
 import { EmptyState, ErrorState, PostSkeleton } from "@/components/ui/misc";
 import { PostCard } from "./post-card";
+import { useSeen } from "./use-seen";
 
 export function FeedList({
   initial,
@@ -15,6 +16,9 @@ export function FeedList({
   authorId,
   suggestions,
   empty,
+  since: sinceProp,
+  note: noteProp,
+  end: endProp,
 }: {
   initial: PostDTO[];
   initialCursor: string | null;
@@ -22,8 +26,16 @@ export function FeedList({
   /** Rendered on phones after roughly every two posts. */
   suggestions?: React.ReactNode;
   empty?: React.ReactNode;
+  /** When the list was made. Only posts newer than this count as "new posts". */
+  since?: string;
+  /** Shown above the first post. */
+  note?: React.ReactNode;
+  /** Replaces the default "all caught up" line. */
+  end?: React.ReactNode;
 }) {
   const t = useTranslations("feed");
+  // A server refresh must not change what the reader is looking at, so all of these keep their first value.
+  const [{ since, note, end }] = useState({ since: sinceProp, note: noteProp, end: endProp });
   const [posts, setPosts] = useState(initial);
   const postsRef = useRef(posts);
   useEffect(() => {
@@ -34,6 +46,8 @@ export function FeedList({
   const [failed, setFailed] = useState(false);
   const [fresh, setFresh] = useState<PostDTO[]>([]);
   const sentinel = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLOListElement>(null);
+  useSeen(list, posts.length);
 
   const more = useCallback(async () => {
     if (!cursor || loading) return;
@@ -62,10 +76,10 @@ export function FeedList({
       const res = await loadFeedAction(null);
       if (!res.ok) return;
       const current = postsRef.current;
-      setFresh(res.data.posts.filter((p) => !current.some((x) => x.id === p.id) && (!current[0] || p.createdAt > current[0].createdAt)));
+      setFresh(res.data.posts.filter((p) => !current.some((x) => x.id === p.id) && (since ? p.createdAt > since : !current[0] || p.createdAt > current[0].createdAt)));
     }, 45000);
     return () => clearInterval(h);
-  }, [authorId]);
+  }, [authorId, since]);
 
   if (!posts.length && !cursor) return <>{empty ?? <EmptyState title={t("emptyTitle")} body={t("emptyBody")} />}</>;
 
@@ -89,10 +103,11 @@ export function FeedList({
           </motion.div>
         )}
       </AnimatePresence>
-      <ol className="flex flex-col gap-4" aria-label={t("label")}>
+      {note}
+      <ol ref={list} className="flex flex-col gap-4" aria-label={t("label")}>
         {posts.map((p, i) => (
           <Fragment key={p.id}>
-            <li>
+            <li data-seen-id={p.mine ? undefined : p.id}>
               <PostCard post={p} />
             </li>
             {suggestions && (i === 1 || i % 8 === 1) && <li className="md:hidden">{suggestions}</li>}
@@ -106,7 +121,7 @@ export function FeedList({
         </div>
       )}
       {failed && <ErrorState onRetry={more} />}
-      {!cursor && posts.length > 4 && <p className="py-10 text-center text-sm text-muted-foreground">{t("end")}</p>}
+      {!cursor && (end ?? (posts.length > 4 && <p className="py-10 text-center text-sm text-muted-foreground">{t("end")}</p>))}
     </div>
   );
 }

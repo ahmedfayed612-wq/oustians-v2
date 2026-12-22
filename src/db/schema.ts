@@ -255,6 +255,8 @@ export const posts = pgTable(
     deletedAt: ts("deleted_at"),
     reactionCount: integer("reaction_count").notNull().default(0),
     commentCount: integer("comment_count").notNull().default(0),
+    /** Set by an admin: sits above the ranked feed until this time. */
+    pinnedUntil: ts("pinned_until"),
     createdAt: createdAt(),
   },
   (t) => [
@@ -300,6 +302,7 @@ export const comments = pgTable(
   },
   (t) => [
     index("comments_post_idx").on(t.postId, t.createdAt),
+    index("comments_author_idx").on(t.authorId, t.createdAt),
     check("comments_body_len", sql`char_length(${t.body}) between 1 and 2000`),
   ],
 );
@@ -317,6 +320,31 @@ export const reactions = pgTable(
     primaryKey({ columns: [t.userId, t.targetType, t.targetId] }),
     index("reactions_target_idx").on(t.targetType, t.targetId),
   ],
+);
+
+/** Which posts a member has seen. Private: never shown to authors or other members. Kept 30 days. */
+export const postViews = pgTable(
+  "post_views",
+  {
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    viewerId: userRef("viewer_id").notNull(),
+    firstSeenAt: ts("first_seen_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.postId, t.viewerId] }), index("post_views_viewer_idx").on(t.viewerId, t.postId)],
+);
+
+/** The saved order of one For you load, so later pages never repeat or skip posts. Kept 30 minutes. */
+export const feedSessions = pgTable(
+  "feed_sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    viewerId: userRef("viewer_id").notNull(),
+    postIds: uuid("post_ids").array().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("feed_sessions_viewer_idx").on(t.viewerId, t.createdAt)],
 );
 
 // ---------------------------------------------------------------------------
@@ -401,6 +429,7 @@ export const messages = pgTable(
   },
   (t) => [
     index("messages_conversation_idx").on(t.conversationId, t.createdAt),
+    index("messages_sender_idx").on(t.senderId, t.createdAt),
     check("messages_body_len", sql`char_length(${t.body}) between 1 and 4000`),
   ],
 );

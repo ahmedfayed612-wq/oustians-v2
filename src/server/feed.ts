@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { canSeeAuthor } from "./graph";
+import { closenessOf, feedSessionIds, pointsCte, relevanceOf, startFeedSession, visibleInOrder } from "./ranking";
 import { signMany } from "./storage";
 
 export type ReactionKind = (typeof schema.reactionKind.enumValues)[number];
@@ -27,6 +28,8 @@ export type PostDTO = {
   myReaction: ReactionKind | null;
   reactionBreakdown: Partial<Record<ReactionKind, number>>;
   mine: boolean;
+  pinned: boolean;
+  canPin: boolean;
 };
 
 export const PAGE_SIZE = 20;
@@ -81,6 +84,36 @@ export async function getFeed(me: string, campusId: string, cursor: string | nul
   };
 }
 
+const FOR_YOU = /^fy\.([0-9a-f-]{36})\.(\d{1,4})$/;
+
+/**
+ * Ranked campus feed (see ranking.ts). The first call scores and saves the
+ * order; later calls read the next 20 from it, checking privacy again.
+ */
+export async function getForYou(me: string, campusId: string, cursor: string | null) {
+  let id: string | null;
+  let ids: string[] | null;
+  let offset = 0;
+  let caughtUp = false;
+  if (cursor) {
+    const m = FOR_YOU.exec(cursor);
+    id = m?.[1] ?? null;
+    offset = Number(m?.[2] ?? 0);
+    ids = id ? await feedSessionIds(me, id) : null;
+  } else {
+    const s = await startFeedSession(me, campusId);
+    id = s.id;
+    ids = s.ids;
+    caughtUp = !s.hasRanked;
+  }
+  if (!id || !ids) return { posts: [] as PostDTO[], nextCursor: null, caughtUp };
+  const next = offset + PAGE_SIZE;
+  const rows = await visibleInOrder(me, campusId, ids.slice(offset, next));
+  return { posts: await hydratePosts(me, rows), nextCursor: next < ids.length ? `fy.${id}.${next}` : null, caughtUp };
+}
+
+export const isForYouCursor = (c: string | null) => Boolean(c && FOR_YOU.test(c));
+
 export async function getPost(me: string, postId: string) {
   const rows = await db
     .select()
@@ -115,7 +148,7 @@ export async function getAuthors(ids: string[]): Promise<Map<string, AuthorDTO>>
 async function hydratePosts(me: string, posts: (typeof schema.posts.$inferSelect)[]): Promise<PostDTO[]> {
   if (!posts.length) return [];
   const ids = posts.map((p) => p.id);
-  const [authors, media, mine, breakdown] = await Promise.all([
+  const [authors, media, mine, breakdown, [viewer]] = await Promise.all([
     getAuthors(posts.map((p) => p.authorId)),
     db.select().from(schema.postMedia).where(inArray(schema.postMedia.postId, ids)).orderBy(asc(schema.postMedia.position)),
     db
@@ -127,7 +160,9 @@ async function hydratePosts(me: string, posts: (typeof schema.posts.$inferSelect
       .from(schema.reactions)
       .where(and(eq(schema.reactions.targetType, "post"), inArray(schema.reactions.targetId, ids)))
       .groupBy(schema.reactions.targetId, schema.reactions.kind),
+    db.select({ isAdmin: schema.profiles.isAdmin }).from(schema.profiles).where(eq(schema.profiles.userId, me)),
   ]);
+  const now = new Date();
   const sign = await signMany(media.map((m) => m.storageKey));
   return posts.map((p) => ({
     id: p.id,
@@ -142,6 +177,8 @@ async function hydratePosts(me: string, posts: (typeof schema.posts.$inferSelect
     myReaction: mine.find((r) => r.targetId === p.id)?.kind ?? null,
     reactionBreakdown: Object.fromEntries(breakdown.filter((b) => b.targetId === p.id).map((b) => [b.kind, b.n])),
     mine: p.authorId === me,
+    pinned: Boolean(p.pinnedUntil && p.pinnedUntil > now),
+    canPin: Boolean(viewer?.isAdmin),
   }));
 }
 
@@ -203,27 +240,60 @@ export async function getComments(me: string, postId: string): Promise<CommentDT
     }));
 }
 
-/** People-you-may-know: same faculty/year and mutual connections, excluding blocks and existing relations. */
+/**
+ * People you may know. A shared friend counts more when they have few
+ * connections (Adamic–Adar), then shared groups, shared events, faculty and
+ * year. Hidden fields, and any detail of a private account, add nothing.
+ */
 export async function getSuggestions(me: string, limit = 8): Promise<(AuthorDTO & { mutuals: number; faculty: string | null })[]> {
   const rows = await db.execute<{ user_id: string; mutuals: number; faculty: string | null }>(sql`
-    with mine as (
-      select case when user_low = ${me} then user_high else user_low end as uid
-      from connections where status = 'accepted' and (user_low = ${me} or user_high = ${me})
-    ), me_p as (select faculty, graduation_year from profiles where user_id = ${me})
-    select p.user_id, case when p.hide_faculty or p.is_private then null else p.faculty end as faculty,
-      (select count(*)::int from connections c join mine m on m.uid = case when c.user_low = p.user_id then c.user_high else c.user_low end
-        where c.status = 'accepted' and (c.user_low = p.user_id or c.user_high = p.user_id)) as mutuals
-    from profiles p, me_p
-    where p.user_id <> ${me}
-      and p.status = 'approved' and p.deletion_requested_at is null
-      and not exists (select 1 from connections c where (c.user_low = least(p.user_id, ${me}::uuid) and c.user_high = greatest(p.user_id, ${me}::uuid)) and (c.status <> 'declined' or c.requester_id = ${me}))
-      and not exists (select 1 from blocks b where (b.blocker_id = ${me} and b.blocked_id = p.user_id) or (b.blocker_id = p.user_id and b.blocked_id = ${me}))
-    order by mutuals desc,
-      (p.faculty is not distinct from me_p.faculty) desc,
-      (p.graduation_year is not distinct from me_p.graduation_year) desc,
-      p.approved_at desc nulls last
+    with mine as materialized (
+      select f.uid, 1 / ln((select count(*) from connections x where x.status = 'accepted' and (x.user_low = f.uid or x.user_high = f.uid)) + 1.0) as weight
+      from (select case when user_low = ${me}::uuid then user_high else user_low end as uid
+            from connections where status = 'accepted' and (user_low = ${me}::uuid or user_high = ${me}::uuid)) f
+    ),
+    mutual as (
+      select e.uid, count(*)::int as n, sum(e.weight) as score from (
+        select c.user_high as uid, m.weight from mine m join connections c on c.user_low = m.uid and c.status = 'accepted'
+        union all
+        select c.user_low, m.weight from mine m join connections c on c.user_high = m.uid and c.status = 'accepted'
+      ) e group by e.uid
+    ),
+    shared_groups as (
+      select b.user_id as uid, count(*) as n from presentation_group_members a join presentation_group_members b on b.group_id = a.group_id
+      where a.user_id = ${me}::uuid and a.status = 'active' and b.status = 'active' group by b.user_id
+    ),
+    shared_events as (
+      select b.user_id as uid, count(*) as n from event_rsvps a join event_rsvps b on b.event_id = a.event_id
+      where a.user_id = ${me}::uuid and a.status = 'going' and b.status = 'going' group by b.user_id
+    ),
+    viewer as (select faculty, graduation_year from profiles where user_id = ${me}::uuid),
+    people as (
+      select p.*, coalesce(mu.n, 0) as mutuals, coalesce(mu.score, 0) as mutual_score,
+        coalesce(sg.n, 0) as shared_groups, coalesce(se.n, 0) as shared_events
+      from profiles p
+      left join mutual mu on mu.uid = p.user_id
+      left join shared_groups sg on sg.uid = p.user_id
+      left join shared_events se on se.uid = p.user_id
+      where p.user_id <> ${me}::uuid
+        and p.status = 'approved' and p.deletion_requested_at is null
+        and not exists (select 1 from connections c where c.user_low = least(p.user_id, ${me}::uuid) and c.user_high = greatest(p.user_id, ${me}::uuid) and (c.status <> 'declined' or c.requester_id = ${me}::uuid))
+        and not exists (select 1 from blocks b where b.blocker_id = ${me}::uuid and b.blocked_id = p.user_id)
+        and not exists (select 1 from blocks b where b.blocker_id = p.user_id and b.blocked_id = ${me}::uuid)
+    )
+    select p.user_id, p.mutuals, case when p.hide_faculty or p.is_private then null else p.faculty end as faculty
+    from people p, viewer
+    order by p.mutual_score + 0.8 * least(p.shared_groups, 2) + 0.5 * least(p.shared_events, 2)
+        + case when p.is_private then 0 else 0.5 * ${relevanceOf(sql`p`, sql`viewer`)} end desc,
+      p.approved_at desc nulls last, p.user_id
     limit ${limit}
   `);
   const authors = await getAuthors(rows.rows.map((r) => r.user_id));
   return rows.rows.map((r) => ({ ...authors.get(r.user_id)!, mutuals: r.mutuals, faculty: r.faculty }));
+}
+
+/** Everyone `me` interacted with, 0 to 1. Used to order stories. */
+export async function getCloseness(me: string): Promise<Map<string, number>> {
+  const { rows } = await db.execute<{ who: string; c: number }>(sql`with ${pointsCte(me)} select who, ${closenessOf(sql`pts`)}::float8 as c from points`);
+  return new Map(rows.map((r) => [r.who, Number(r.c)]));
 }
