@@ -4,6 +4,7 @@ import { db, schema } from "@/db";
 import { blockedEitherWay } from "./graph";
 import { closenessOf, pointsCte } from "./ranking";
 import { getAuthors, type AuthorDTO } from "./feed";
+import { matchesAll } from "./search";
 import { signMany } from "./storage";
 
 export const EVENT_CATEGORIES = ["academic", "social", "sports", "arts", "careers", "clubs", "volunteering", "other"] as const;
@@ -87,6 +88,21 @@ export async function getEvent(me: string, id: string, isAdmin = false) {
     .from(schema.events)
     .where(and(eq(schema.events.id, id), isNull(schema.events.hiddenAt), sql`not ${blockedEitherWay(me, schema.events.creatorId)}`));
   return (await hydrateEvents(me, rows, isAdmin))[0] ?? null;
+}
+
+/** Coming events first, soonest first, then past ones. */
+export async function searchEvents(me: string, campusId: string, q: string, limit = 30) {
+  const e = schema.events;
+  const match = matchesAll(q, sql`fold_name(${e.title} || ' ' || ${e.place} || ' ' || ${e.description})`);
+  if (!match) return [];
+  const over = sql`coalesce(${e.endsAt}, ${e.startsAt} + interval '3 hours') < now()`;
+  const rows = await db
+    .select()
+    .from(e)
+    .where(and(eq(e.campusId, campusId), isNull(e.hiddenAt), match, sql`not ${blockedEitherWay(me, e.creatorId)}`))
+    .orderBy(over, sql`abs(extract(epoch from ${e.startsAt} - now()))`)
+    .limit(limit);
+  return hydrateEvents(me, rows);
 }
 
 async function hydrateEvents(me: string, rows: (typeof schema.events.$inferSelect)[], isAdmin = false): Promise<EventDTO[]> {

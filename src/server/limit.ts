@@ -12,6 +12,8 @@ const DAY = 86400;
 /** Spam limits: at most [times, per seconds]. Set well above normal use. */
 export const LIMITS = {
   post: [[10, HOUR], [30, DAY]],
+  edit: [[30, HOUR]],
+  vote: [[60, MIN]],
   comment: [[20, 5 * MIN], [300, DAY]],
   reaction: [[60, MIN]],
   message: [[40, MIN], [1500, DAY]],

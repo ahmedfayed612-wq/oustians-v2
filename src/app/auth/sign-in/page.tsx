@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
+import { safeNext } from "@/lib/next-path";
 import { SignInForm } from "./sign-in-form";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -9,5 +10,5 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function SignInPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
-  return <SignInForm reset={sp.reset === "1"} next={sp.redirectTo ?? sp.next ?? ""} />;
+  return <SignInForm reset={sp.reset === "1"} next={safeNext(sp.next) ?? ""} />;
 }

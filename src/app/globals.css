@@ -187,3 +187,8 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* An empty dir="auto" field falls back to left-to-right; its placeholder should follow the page. */
+[dir="rtl"] :is(input, textarea)[dir="auto"]:placeholder-shown {
+  direction: rtl;
+}

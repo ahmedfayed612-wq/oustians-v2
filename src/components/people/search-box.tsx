@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Search, X } from "lucide-react";
 
@@ -9,6 +9,11 @@ export function SearchBox({ initial }: { initial: string }) {
   const t = useTranslations("search");
   const router = useRouter();
   const pathname = usePathname();
+  const tab = useSearchParams().get("t");
+  const tabRef = useRef(tab);
+  useEffect(() => {
+    tabRef.current = tab;
+  }, [tab]);
   const [q, setQ] = useState(initial);
   const first = useRef(true);
   useEffect(() => {
@@ -16,7 +21,7 @@ export function SearchBox({ initial }: { initial: string }) {
       first.current = false;
       return;
     }
-    const h = setTimeout(() => router.replace(q.trim() ? `${pathname}?q=${encodeURIComponent(q.trim())}` : pathname), 300);
+    const h = setTimeout(() => router.replace(q.trim() ? `${pathname}?q=${encodeURIComponent(q.trim())}${tabRef.current ? `&t=${tabRef.current}` : ""}` : pathname), 300);
     return () => clearTimeout(h);
   }, [q, pathname, router]);
   return (

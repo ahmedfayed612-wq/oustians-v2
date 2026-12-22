@@ -19,6 +19,15 @@ const image = z.object({
   width: z.number().int().positive().max(10000),
   height: z.number().int().positive().max(10000),
   blurDataUrl: z.string().max(4000).nullable().optional(),
+  alt: z.string().trim().max(500, "alt_long").optional(),
+});
+const poll = z.object({
+  options: z
+    .array(z.string().trim().min(1, "poll_option_empty").max(80, "poll_option_long"))
+    .min(2, "poll_two_options")
+    .max(4)
+    .refine((o) => new Set(o.map((x) => x.toLowerCase())).size === o.length, "poll_same_options"),
+  days: z.union([z.literal(1), z.literal(3), z.literal(7)]),
 });
 
 export async function loadFeedAction(cursor: string | null, authorId?: string) {
@@ -29,15 +38,16 @@ export async function loadFeedAction(cursor: string | null, authorId?: string) {
   });
 }
 
-/** Text up to 5,000 characters and up to four images already uploaded via /api/uploads. */
-export async function createPostAction(input: { id: string; body: string; images: z.infer<typeof image>[] }) {
+/** Text up to 5,000 characters, up to four images already uploaded via /api/uploads, and a poll if the text asks a question. */
+export async function createPostAction(input: { id: string; body: string; images: z.infer<typeof image>[]; poll?: z.infer<typeof poll> | null }) {
   return run(
-    z.object({ id: uuid, body: z.string().max(5000, "invalid").default(""), images: z.array(image).max(4, "too_many_images") }),
+    z.object({ id: uuid, body: z.string().max(5000, "invalid").default(""), images: z.array(image).max(4, "too_many_images"), poll: poll.nullish() }),
     input,
     async (d) => {
       const v = await memberOrThrow();
       await limit(v.user.id, "post");
       const body = d.body.trim();
+      if (!body && d.poll) fail("poll_question");
       if (!body && !d.images.length) fail("post_empty");
       if (d.images.some((i) => !ownsKey(i.key, "post", v.user.id))) fail("forbidden");
       // Idempotent: a retried submit with the same client id returns the same post.
@@ -54,14 +64,81 @@ export async function createPostAction(input: { id: string; body: string; images
                 height: img.height,
                 blurDataUrl: img.blurDataUrl ?? null,
                 position: i,
+                alt: img.alt || null,
               })),
             );
+          if (d.poll) {
+            await tx.insert(schema.polls).values({ postId: d.id, endsAt: sql`now() + make_interval(days => ${d.poll.days})` });
+            await tx.insert(schema.pollOptions).values(d.poll.options.map((label, position) => ({ postId: d.id, position, label })));
+          }
         });
       }
       revalidatePath("/");
       return getPost(v.user.id, d.id);
     },
   );
+}
+
+/**
+ * Authors can change the text and photo descriptions at any time. A poll's
+ * question is fixed after the first vote, so nobody's vote changes meaning.
+ */
+export async function editPostAction(input: { id: string; body: string; alts: { id: string; alt: string }[] }) {
+  return run(
+    z.object({ id: uuid, body: z.string().max(5000, "invalid"), alts: z.array(z.object({ id: uuid, alt: z.string().trim().max(500, "alt_long") })).max(4) }),
+    input,
+    async (d) => {
+      const v = await memberOrThrow();
+      await limit(v.user.id, "edit");
+      const body = d.body.trim();
+      await db.transaction(async (tx) => {
+        const P = schema.posts;
+        const [post] = await tx
+          .select({ body: P.body })
+          .from(P)
+          .where(and(eq(P.id, d.id), eq(P.authorId, v.user.id), isNull(P.deletedAt), isNull(P.hiddenAt)))
+          .for("update");
+        if (!post) fail("not_found");
+        if (body !== post.body) {
+          const { rows } = await tx.execute<{ poll: boolean; votes: boolean; media: boolean }>(sql`select
+            exists (select 1 from polls where post_id = ${d.id}) as poll,
+            exists (select 1 from poll_votes where post_id = ${d.id}) as votes,
+            exists (select 1 from post_media where post_id = ${d.id}) as media`);
+          if (rows[0].votes) fail("poll_locked");
+          if (!body && rows[0].poll) fail("poll_question");
+          if (!body && !rows[0].media) fail("post_empty");
+          await tx.insert(schema.postEdits).values({ postId: d.id, body: post.body });
+          await tx.update(P).set({ body, editedAt: new Date() }).where(eq(P.id, d.id));
+        }
+        for (const a of d.alts)
+          await tx
+            .update(schema.postMedia)
+            .set({ alt: a.alt || null })
+            .where(and(eq(schema.postMedia.id, a.id), eq(schema.postMedia.postId, d.id)));
+      });
+      revalidatePath("/");
+      return getPost(v.user.id, d.id);
+    },
+  );
+}
+
+/** One vote each. It can be changed until voting ends. */
+export async function voteAction(input: { postId: string; optionId: string }) {
+  return run(z.object({ postId: uuid, optionId: uuid }), input, async (d) => {
+    const v = await memberOrThrow();
+    await limit(v.user.id, "vote");
+    if (!(await getPost(v.user.id, d.postId))) fail("not_found");
+    const { rows } = await db.execute(sql`
+      insert into poll_votes (post_id, user_id, option_id)
+      select o.post_id, ${v.user.id}, o.id
+      from poll_options o join polls p on p.post_id = o.post_id join posts t on t.id = o.post_id
+      where o.id = ${d.optionId} and o.post_id = ${d.postId} and p.ends_at > now()
+      for key share of t
+      on conflict (post_id, user_id) do update set option_id = excluded.option_id, created_at = now()
+      returning post_id`);
+    if (!rows.length) fail("poll_closed");
+    return (await getPost(v.user.id, d.postId))?.poll ?? null;
+  });
 }
 
 export async function deletePostAction(postId: string) {

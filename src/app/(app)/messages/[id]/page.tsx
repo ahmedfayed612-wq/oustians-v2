@@ -3,6 +3,7 @@ import { requireMember } from "@/server/viewer";
 import { conversationFor, getMessages, markSeen } from "@/server/messages";
 import { getAuthors } from "@/server/feed";
 import { areConnected, relationBetween } from "@/server/graph";
+import { getGroup } from "@/server/groups";
 import { ChatThread } from "@/components/messages/chat-thread";
 
 export default async function ThreadPage({ params }: { params: Promise<{ id: string }> }) {
@@ -11,6 +12,22 @@ export default async function ThreadPage({ params }: { params: Promise<{ id: str
   const v = await requireMember();
   const c = await conversationFor(v.user.id, id);
   if (!c) notFound();
+  if (c.group) {
+    const [page, g] = await Promise.all([getMessages(v.user.id, id), getGroup(v.user.id, c.group.id, v.campus.settings.groupMaxInvites)]);
+    await markSeen(v.user.id, id);
+    if (!g) notFound();
+    return (
+      <ChatThread
+        key={id}
+        conversationId={id}
+        group={{ id: g.id, title: g.title, members: g.members.filter((m) => m.status === "active") }}
+        initial={page.messages}
+        hasMore={page.hasMore}
+        muted={c.muted}
+        canSend={!g.archived}
+      />
+    );
+  }
   const [page, authors, connected, rel] = await Promise.all([
     getMessages(v.user.id, id),
     getAuthors([c.other]),

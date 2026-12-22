@@ -22,7 +22,12 @@ const arabic = IBM_Plex_Sans_Arabic({
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("meta");
+  const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
   return {
+    metadataBase: new URL(host ? `https://${host}` : "http://localhost:3000"),
+    // Shared links look the same whoever's post they lead to: names and text stay inside the app.
+    openGraph: { type: "website", siteName: t("short"), title: t("title"), description: t("description"), images: [{ url: "/og.png", width: 1200, height: 630, alt: t("title") }] },
+    twitter: { card: "summary_large_image" },
     title: { default: t("title"), template: `%s · ${t("short")}` },
     description: t("description"),
     applicationName: t("short"),

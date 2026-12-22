@@ -20,6 +20,11 @@ import {
 
 const uuid = z.string().uuid();
 
+/** A group chat is open until the group is archived; a 1:1 chat needs an accepted connection and no block. */
+async function canSendTo(me: string, c: NonNullable<Awaited<ReturnType<typeof conversationFor>>>) {
+  return c.group ? !c.group.archived : canMessage(me, c.other);
+}
+
 async function canMessage(me: string, other: string) {
   if (!(await areConnected(me, other))) return false;
   const [b] = await db.execute<{ blocked: boolean }>(sql`select ${blockedEitherWay(me, sql`${other}::uuid`)} as blocked`).then((r) => r.rows);
@@ -74,7 +79,7 @@ export async function sendMessageAction(input: { id: string; conversationId: str
       const me = v.user.id;
       const c = await conversationFor(me, d.conversationId);
       if (!c) fail("not_found");
-      if (!(await canMessage(me, c.other))) fail("not_connected");
+      if (!(await canSendTo(me, c))) fail(c.group ? "group_archived" : "not_connected");
       if (d.replyToId) {
         const [r] = await db
           .select({ id: schema.messages.id })
@@ -96,6 +101,10 @@ export async function sendMessageAction(input: { id: string; conversationId: str
 export async function editMessageAction(input: { id: string; body: string }) {
   return run(z.object({ id: uuid, body: z.string().trim().min(1, "invalid").max(4000) }), input, async (d) => {
     const v = await memberOrThrow();
+    const [m] = await db.select({ conversationId: schema.messages.conversationId }).from(schema.messages).where(eq(schema.messages.id, d.id));
+    const c = m && (await conversationFor(v.user.id, m.conversationId));
+    if (!c) fail("not_found"); // also after leaving a group
+    if (c.group?.archived) fail("group_archived");
     const res = await db
       .update(schema.messages)
       .set({ body: d.body, editedAt: new Date() })

@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: "/",
     name: "أوستيانز — Oustians",
     short_name: "أوستيانز",
-    description: "The private, verified community for Obour University students, faculty and staff.",
+    description: "The community for Obour University students, faculty and staff.",
     lang: "ar",
     dir: "rtl",
     start_url: "/",

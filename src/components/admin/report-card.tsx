@@ -17,6 +17,8 @@ type R = {
   reasons: string[];
   details: string[];
   preview: string;
+  /** What a post said before it was edited, newest first. */
+  earlier: string[];
   ownerId: string | null;
   ownerName: string | null;
   hidden: boolean;
@@ -68,7 +70,17 @@ export function ReportCard({ r }: { r: R }) {
       <p className="mt-2 text-sm text-muted-foreground">
         {t("by", { name: r.ownerName ?? "?" })} · {r.reasons.map((x) => (tr.has(x) ? tr(x) : x)).join("، ")}
       </p>
-      {r.preview && <blockquote className="mt-3 line-clamp-4 rounded-md bg-secondary p-3 text-sm">{r.preview}</blockquote>}
+      {r.preview && <blockquote dir="auto" className="mt-3 line-clamp-6 whitespace-pre-line rounded-md bg-secondary p-3 text-sm">{r.preview}</blockquote>}
+      {r.earlier.length > 0 && (
+        <details className="mt-2 text-sm">
+          <summary className="cursor-pointer font-medium text-primary">{t("beforeEdits", { count: r.earlier.length })}</summary>
+          {r.earlier.map((b, i) => (
+            <blockquote key={i} dir="auto" className="mt-2 whitespace-pre-line rounded-md border border-border p-3">
+              {b}
+            </blockquote>
+          ))}
+        </details>
+      )}
       {r.details.length > 0 && (
         <ul className="mt-2 list-inside list-disc text-sm text-muted-foreground">
           {r.details.slice(0, 3).map((d, i) => (

@@ -16,6 +16,8 @@ export type GroupDTO = {
   activeCount: number;
   invitedCount: number;
   maxInvites: number;
+  /** The group's chat, for the owner and active members. */
+  chat: { id: string; unread: number } | null;
 };
 
 export async function listMyGroups(me: string, maxInvites: number) {
@@ -48,9 +50,15 @@ async function hydrate(me: string, groups: (typeof schema.presentationGroups.$in
     .select()
     .from(schema.presentationGroupMembers)
     .where(inArray(schema.presentationGroupMembers.groupId, groups.map((g) => g.id)));
+  const chats = await db
+    .select({ groupId: schema.conversations.groupId, id: schema.conversations.id, unread: schema.conversationMembers.unreadCount })
+    .from(schema.conversations)
+    .innerJoin(schema.conversationMembers, and(eq(schema.conversationMembers.conversationId, schema.conversations.id), eq(schema.conversationMembers.userId, me)))
+    .where(inArray(schema.conversations.groupId, groups.map((g) => g.id)));
   const authors = await getAuthors([...members.map((m) => m.userId), ...groups.map((g) => g.ownerId)]);
   return groups.map((g) => {
     const ms = members.filter((m) => m.groupId === g.id);
+    const chat = chats.find((c) => c.groupId === g.id);
     const mineRow = ms.find((m) => m.userId === me);
     const list: GroupMember[] = [
       { ...authors.get(g.ownerId)!, status: "active" as const, owner: true },
@@ -71,6 +79,7 @@ async function hydrate(me: string, groups: (typeof schema.presentationGroups.$in
       activeCount: list.filter((m) => m.status === "active").length,
       invitedCount: list.filter((m) => m.status === "invited").length,
       maxInvites,
+      chat: chat ? { id: chat.id, unread: chat.unread } : null,
     };
   });
 }

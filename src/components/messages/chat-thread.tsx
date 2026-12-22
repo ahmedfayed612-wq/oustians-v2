@@ -19,7 +19,8 @@ import {
 } from "@/actions/messages";
 import { useLiveEvents } from "@/components/shell/use-live";
 import { useMe } from "@/components/shell/app-shell";
-import { Avatar } from "@/components/ui/misc";
+import { Avatar, GroupAvatar } from "@/components/ui/misc";
+import { RichText } from "@/components/ui/rich-text";
 import { Sheet } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
 import { useErrorText } from "@/components/auth/use-error-text";
@@ -40,19 +41,25 @@ function sameDay(a: string, b: string) {
 export function ChatThread({
   conversationId,
   other,
+  group,
   initial,
   hasMore: initialMore,
   muted: initialMuted,
   canSend,
 }: {
   conversationId: string;
-  other: AuthorDTO;
+  /** The other person in a 1:1 chat. */
+  other?: AuthorDTO;
+  /** Or the presentation group this chat belongs to. */
+  group?: { id: string; title: string; members: AuthorDTO[] };
   initial: MessageDTO[];
   hasMore: boolean;
   muted: boolean;
   canSend: boolean;
 }) {
   const t = useTranslations("chat");
+  const title = group?.title ?? other!.name;
+  const members = new Map((group?.members ?? []).map((m) => [m.id, m]));
   const f = useFormatter();
   const nowMs = useNow({ updateInterval: 30000 }).getTime();
   const me = useMe();
@@ -147,10 +154,11 @@ export function ChatThread({
       return;
     }
     const id = retry?.id ?? crypto.randomUUID();
-    const reply = retry ? retry.replyTo : replyTo ? { id: replyTo.id, senderId: replyTo.senderId, body: replyTo.body.slice(0, 160), deleted: replyTo.deleted } : null;
+    const reply = retry ? retry.replyTo : replyTo ? { id: replyTo.id, senderId: replyTo.senderId, senderName: replyTo.senderName, body: replyTo.body.slice(0, 160), deleted: replyTo.deleted } : null;
     const optimistic: Local = {
       id,
       senderId: me.id,
+      senderName: me.name,
       body,
       createdAt: retry?.createdAt ?? new Date().toISOString(),
       editedAt: null,
@@ -159,6 +167,7 @@ export function ChatThread({
       tick: "sending",
       deliveredAt: null,
       seenAt: null,
+      seenBy: [],
       reactions: [],
       local: "sending",
     };
@@ -213,11 +222,15 @@ export function ChatThread({
         <Link href="/messages" className="grid size-10 place-items-center rounded-full hover:bg-secondary md:hidden" aria-label={t("back")}>
           <ArrowLeft className="size-5 flip-rtl" aria-hidden />
         </Link>
-        <Link href={`/u/${other.handle}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-md p-1 hover:bg-secondary">
-          <Avatar src={other.avatarUrl} name={other.name} size={40} />
+        <Link href={group ? `/groups/${group.id}` : `/u/${other!.handle}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-md p-1 hover:bg-secondary">
+          {group ? <GroupAvatar size={40} /> : <Avatar src={other!.avatarUrl} name={other!.name} size={40} />}
           <span className="min-w-0">
-            <span className="block truncate font-semibold">{other.name}</span>
-            <bdi className="bidi-isolate block truncate text-xs text-muted-foreground">@{other.handle}</bdi>
+            <span className="block truncate font-semibold">{title}</span>
+            {group ? (
+              <span className="block truncate text-xs text-muted-foreground">{t("groupMembers", { count: group.members.length })}</span>
+            ) : (
+              <bdi className="bidi-isolate block truncate text-xs text-muted-foreground">@{other!.handle}</bdi>
+            )}
           </span>
         </Link>
         <button
@@ -246,14 +259,14 @@ export function ChatThread({
         className="flex-1 overflow-y-auto px-3 py-4"
         role="log"
         aria-live="polite"
-        aria-label={t("threadLabel", { name: other.name })}
+        aria-label={t("threadLabel", { name: title })}
       >
         {hasMore && <p className="py-2 text-center text-xs text-muted-foreground">{loadingOlder ? t("loadingOlder") : ""}</p>}
         {!hasMore && msgs.length === 0 && (
           <div className="flex flex-col items-center gap-2 py-12 text-center">
-            <Avatar src={other.avatarUrl} name={other.name} size={72} />
-            <p className="font-semibold">{other.name}</p>
-            <p className="text-sm text-muted-foreground">{t("startTitle", { name: other.name.split(" ")[0] })}</p>
+            {group ? <GroupAvatar size={72} /> : <Avatar src={other!.avatarUrl} name={other!.name} size={72} />}
+            <p className="font-semibold">{title}</p>
+            <p className="max-w-xs text-sm text-muted-foreground">{group ? t("startGroup") : t("startTitle", { name: other!.name.split(" ")[0] })}</p>
           </div>
         )}
         <ol className="flex flex-col gap-1">
@@ -276,9 +289,18 @@ export function ChatThread({
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   className={cn("flex", own ? "justify-end" : "justify-start", !grouped && "mt-2")}
                 >
+                  {group && !own && (
+                    <span className="me-2 w-7 shrink-0 self-end" aria-hidden>
+                      {(msgs[i + 1]?.senderId !== m.senderId || !sameDay(msgs[i + 1].createdAt, m.createdAt)) && <Avatar src={members.get(m.senderId)?.avatarUrl} name={m.senderName} size={28} />}
+                    </span>
+                  )}
                   <div className={cn("group relative max-w-[78%] sm:max-w-[65%]", m.reactions.length > 0 && "mb-3")}>
-                    <motion.button
-                      type="button"
+                    {group && !own && (
+                      <p className={cn("mb-0.5 truncate px-1 text-start text-xs font-semibold text-muted-foreground", grouped && "sr-only")}>
+                        <bdi>{m.senderName}</bdi>
+                      </p>
+                    )}
+                    <motion.div
                       drag={m.deleted ? false : "x"}
                       dragConstraints={{ left: 0, right: 0 }}
                       dragElastic={0.25}
@@ -294,31 +316,39 @@ export function ChatThread({
                         if (!m.deleted) setSelected(m);
                       }}
                       className={cn(
-                        "block w-full rounded-[18px] px-3.5 py-2 text-start text-[15px] leading-snug",
+                        "relative w-full cursor-pointer rounded-[18px] px-3.5 py-2 text-start text-[15px] leading-snug",
                         own ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground",
                         own ? (grouped ? "rounded-ee-md" : "rounded-ee-md") : grouped ? "rounded-es-md" : "rounded-es-md",
                         m.deleted && "bg-transparent italic text-muted-foreground ring-1 ring-border",
                         m.local === "failed" && "opacity-70",
                       )}
-                      aria-label={t("messageOptions")}
                     >
                       {m.replyTo && (
                         <span className={cn("mb-1.5 block rounded-md border-s-[3px] px-2 py-1 text-xs", own ? "border-white/60 bg-white/15" : "border-primary bg-background/60")}>
-                          <span className="block font-semibold">{m.replyTo.senderId === me.id ? t("you") : other.name}</span>
+                          <span className="block font-semibold">{m.replyTo.senderId === me.id ? t("you") : m.replyTo.senderName}</span>
                           <span dir="auto" className="line-clamp-2 opacity-90">
                             {m.replyTo.deleted ? t("deletedMessage") : m.replyTo.body}
                           </span>
                         </span>
                       )}
                       <span dir="auto" className="whitespace-pre-wrap break-words">
-                        {m.deleted ? t("deletedMessage") : m.body}
+                        {m.deleted ? t("deletedMessage") : <RichText text={m.body} />}
                       </span>
                       <span className={cn("ms-2 inline-flex translate-y-0.5 items-center gap-1 align-bottom text-[11px]", own ? "text-primary-foreground/75" : "text-muted-foreground")}>
                         {m.editedAt && !m.deleted && <span>{t("edited")}</span>}
                         <time dateTime={m.createdAt}>{f.dateTime(new Date(m.createdAt), "time")}</time>
                         {own && !m.deleted && <Ticks tick={tickOf(m)} />}
                       </span>
-                    </motion.button>
+                      {!m.deleted && (
+                        <button
+                          type="button"
+                          onClick={(e) => (e.stopPropagation(), setSelected(m))}
+                          className="sr-only rounded-full bg-card px-3 py-1 text-xs font-semibold text-foreground shadow-md focus:not-sr-only focus:absolute focus:-top-3 focus:end-2"
+                        >
+                          {t("messageOptions")}
+                        </button>
+                      )}
+                    </motion.div>
                     {m.local === "failed" && (
                       <button type="button" onClick={() => send(m)} className="mt-1 block text-end text-xs font-semibold text-destructive">
                         {t("retry")}
@@ -355,7 +385,7 @@ export function ChatThread({
               <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
                 <div className="mb-2 flex items-start gap-2 rounded-md border-s-[3px] border-primary bg-secondary px-3 py-2 text-sm">
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold text-primary">{editing ? t("editing") : t("replyingTo", { name: replyTo!.senderId === me.id ? t("you") : other.name })}</p>
+                    <p className="font-semibold text-primary">{editing ? t("editing") : t("replyingTo", { name: replyTo!.senderId === me.id ? t("you") : replyTo!.senderName })}</p>
                     <p dir="auto" className="truncate text-muted-foreground">
                       {(editing ?? replyTo)!.body}
                     </p>
@@ -422,7 +452,7 @@ export function ChatThread({
           </div>
         </form>
       ) : (
-        <p className="border-t border-border px-4 py-4 text-center text-sm text-muted-foreground">{t("cantSend")}</p>
+        <p className="border-t border-border px-4 py-4 text-center text-sm text-muted-foreground">{group ? t("groupArchived") : t("cantSend")}</p>
       )}
 
       <Sheet open={Boolean(selected)} onOpenChange={(o) => !o && setSelected(null)} title={t("messageOptions")}>
@@ -510,6 +540,24 @@ export function ChatThread({
             <InfoRow label={t("tick.sent")} value={f.dateTime(new Date(info.createdAt), "long")} tick="sent" />
             <InfoRow label={t("tick.delivered")} value={info.deliveredAt ? f.dateTime(new Date(info.deliveredAt), "long") : t("notYet")} tick="delivered" />
             <InfoRow label={t("tick.seen")} value={info.seenAt ? f.dateTime(new Date(info.seenAt), "long") : t("notYet")} tick="seen" />
+            {group && info.seenBy.length > 0 && (
+              <div>
+                <dt className="mb-2 text-sm font-semibold">{t("seenBy", { count: info.seenBy.length, total: members.size - 1 })}</dt>
+                <dd>
+                  <ul className="flex flex-col gap-2">
+                    {info.seenBy.map((s) => (
+                      <li key={s.id} className="flex items-center gap-3 text-sm">
+                        <Avatar src={members.get(s.id)?.avatarUrl} name={s.name} size={28} />
+                        <span className="min-w-0 flex-1 truncate">{s.name}</span>
+                        <time dateTime={s.at} className="text-muted-foreground">
+                          {f.dateTime(new Date(s.at), "time")}
+                        </time>
+                      </li>
+                    ))}
+                  </ul>
+                </dd>
+              </div>
+            )}
           </dl>
         )}
       </Sheet>

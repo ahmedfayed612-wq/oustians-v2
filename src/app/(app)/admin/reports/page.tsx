@@ -7,15 +7,29 @@ import { EmptyState } from "@/components/ui/misc";
 
 async function previews(items: { targetType: string; targetId: string }[]) {
   const by = (type: string) => items.filter((i) => i.targetType === type).map((i) => i.targetId);
-  const out = new Map<string, { text: string; ownerId: string | null; ownerName: string | null; hidden: boolean }>();
+  const out = new Map<string, { text: string; ownerId: string | null; ownerName: string | null; hidden: boolean; earlier?: string[] }>();
   const postIds = by("post");
+  // Everything the reported post shows: its text, poll choices and photo descriptions, then what it said before edits.
+  const extra = new Map<string, string[]>();
+  const earlier = new Map<string, string[]>();
+  const push = (m: Map<string, string[]>, id: string, line: string) => m.set(id, [...(m.get(id) ?? []), line]);
+  if (postIds.length) {
+    const [options, photos, edits] = await Promise.all([
+      db.select().from(schema.pollOptions).where(inArray(schema.pollOptions.postId, postIds)).orderBy(schema.pollOptions.position),
+      db.select().from(schema.postMedia).where(and(inArray(schema.postMedia.postId, postIds), isNotNull(schema.postMedia.alt))).orderBy(schema.postMedia.position),
+      db.select().from(schema.postEdits).where(inArray(schema.postEdits.postId, postIds)).orderBy(desc(schema.postEdits.createdAt)),
+    ]);
+    for (const o of options) push(extra, o.postId, `• ${o.label}`);
+    for (const m of photos) push(extra, m.postId, `[${m.alt}]`);
+    for (const e of edits) push(earlier, e.postId, e.body);
+  }
   if (postIds.length)
     for (const r of await db
       .select({ id: schema.posts.id, text: schema.posts.body, owner: schema.posts.authorId, hidden: schema.posts.hiddenAt, name: schema.profiles.displayName })
       .from(schema.posts)
       .leftJoin(schema.profiles, eq(schema.profiles.userId, schema.posts.authorId))
       .where(inArray(schema.posts.id, postIds)))
-      out.set(r.id, { text: r.text, ownerId: r.owner, ownerName: r.name, hidden: Boolean(r.hidden) });
+      out.set(r.id, { text: [r.text, ...(extra.get(r.id) ?? [])].filter(Boolean).join("\n"), ownerId: r.owner, ownerName: r.name, hidden: Boolean(r.hidden), earlier: earlier.get(r.id) });
   const commentIds = by("comment");
   if (commentIds.length)
     for (const r of await db
@@ -120,6 +134,7 @@ export default async function ReportsPage() {
                     reasons: g.reasons,
                     details: g.details,
                     preview: p?.text ?? "",
+                    earlier: p?.earlier ?? [],
                     ownerId: p?.ownerId ?? null,
                     ownerName: p?.ownerName ?? null,
                     hidden: p?.hidden ?? false,

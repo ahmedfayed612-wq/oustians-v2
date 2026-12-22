@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { motion } from "motion/react";
-import { BadgeCheck, CalendarCheck, ShieldCheck, WifiOff, RefreshCw } from "lucide-react";
+import { BadgeCheck, CalendarCheck, ShieldCheck, WifiOff, RefreshCw, Presentation } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
@@ -51,6 +51,15 @@ export function Avatar({
       )}
     >
       <span className="rounded-full bg-background p-[2px]">{inner}</span>
+    </span>
+  );
+}
+
+/** Stands in for a face on a presentation group's chat. */
+export function GroupAvatar({ size = 40 }: { size?: number }) {
+  return (
+    <span className="grid shrink-0 place-items-center rounded-full bg-secondary text-primary" style={{ width: size, height: size }} aria-hidden>
+      <Presentation style={{ width: size * 0.45, height: size * 0.45 }} />
     </span>
   );
 }

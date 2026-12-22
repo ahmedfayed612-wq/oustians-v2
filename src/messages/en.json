@@ -2,7 +2,7 @@
   "meta": {
     "title": "Oustians — the OUST community",
     "short": "Oustians",
-    "description": "The private, verified community for OUST students, faculty and staff."
+    "description": "The community for students, faculty and staff at Obour University."
   },
   "common": {
     "undo": "Undo",
@@ -101,7 +101,16 @@
     "owner_must_transfer": "Make someone else the owner before you leave.",
     "conflict": "That didn’t go through. Try again.",
     "not_ready": "Finish setting up your account first.",
-    "image_unreadable": "We couldn’t open this photo. Try a JPG or a screenshot of it."
+    "image_unreadable": "We couldn’t open this photo. Try a JPG or a screenshot of it.",
+    "alt_long": "Use 500 characters or fewer for the description.",
+    "poll_option_empty": "Fill in every choice, or remove it.",
+    "poll_option_long": "Use 80 characters or fewer for each choice.",
+    "poll_two_options": "Add at least two choices.",
+    "poll_same_options": "Two choices are the same. Change one.",
+    "poll_question": "Write the question for your poll.",
+    "poll_locked": "People have voted, so the question can’t change.",
+    "poll_closed": "Voting has ended.",
+    "group_archived": "This group is archived, so its chat is read-only."
   },
   "auth": {
     "stage": {
@@ -126,7 +135,8 @@
       "noAccount": "New to Oustians?",
       "createAccount": "Create an account",
       "resetDone": "Password changed. Sign in with your new password.",
-      "attemptsLeft": "{count, plural, one {# try left before a 15-minute pause.} other {# tries left before a 15-minute pause.}}"
+      "attemptsLeft": "{count, plural, one {# try left before a 15-minute pause.} other {# tries left before a 15-minute pause.}}",
+      "toSee": "Sign in to open the link you followed."
     },
     "signUp": {
       "title": "Create your account",
@@ -273,7 +283,10 @@
     "pin": "Pin for 3 days",
     "unpin": "Unpin",
     "pinnedToast": "Pinned to the top of the feed for 3 days",
-    "unpinnedToast": "Post unpinned"
+    "unpinnedToast": "Post unpinned",
+    "edit": "Edit post",
+    "edited": "Edited",
+    "share": "Share post"
   },
   "reactions": {
     "label": "React",
@@ -293,7 +306,15 @@
     "waitUploads": "Uploading…",
     "post": "Post",
     "posted": "Posted",
-    "audienceNote": "Signed-in Oustians members can see your post. If your account is private, only your connections can."
+    "audienceNote": "Signed-in Oustians members can see your post. If your account is private, only your connections can.",
+    "poll": "Poll",
+    "pollPlaceholder": "Ask a question…",
+    "pollOption": "Choice {n}",
+    "pollRemoveOption": "Remove choice {n}",
+    "pollAddOption": "Add a choice",
+    "pollLength": "Voting lasts",
+    "pollDays": "{count, plural, one {# day} other {# days}}",
+    "pollNote": "People see the results after they vote. You can’t change the question once someone has voted."
   },
   "report": {
     "title": "Report",
@@ -380,19 +401,28 @@
     "noPostsSelf": "You haven’t posted yet",
     "noPostsSelfBody": "Share something with campus. It’ll show up here.",
     "connectionsOf": "{name}’s connections",
-    "noConnections": "No connections yet."
+    "noConnections": "No connections yet.",
+    "share": "Share profile"
   },
   "search": {
-    "title": "Find people",
-    "label": "Search people",
-    "placeholder": "Search by name or @username",
+    "title": "Search",
+    "label": "Search people, posts and events",
+    "placeholder": "People, posts and events",
     "clear": "Clear search",
-    "noResults": "No one matches “{q}”",
-    "noResultsBody": "Check the spelling, or try a username.",
+    "noResults": "Nothing matches “{q}”",
+    "noResultsBody": "Check the spelling, or try fewer words.",
     "mutuals": "{count, plural, one {# mutual} other {# mutual}}",
     "requests": "Connection requests ({count})",
     "suggested": "Suggested for you",
-    "noSuggestions": "We’ll suggest people as more classmates join."
+    "noSuggestions": "We’ll suggest people as more classmates join.",
+    "tabsLabel": "Show",
+    "seeAll": "See all",
+    "tabs": {
+      "all": "All",
+      "people": "People",
+      "posts": "Posts",
+      "events": "Events"
+    }
   },
   "events": {
     "title": "Events",
@@ -445,7 +475,8 @@
     "rsvpGoing": "Going",
     "rsvpInterested": "Interested",
     "full": "Full",
-    "goingToast": "You’re going. See you there."
+    "goingToast": "You’re going. See you there.",
+    "share": "Share event"
   },
   "eventForm": {
     "newTitle": "Create event",
@@ -523,7 +554,10 @@
     "subjectPlaceholder": "MKT 301",
     "fieldDeadline": "Due date (optional)",
     "deadlineHint": "Cairo time",
-    "createSubmit": "Create group"
+    "createSubmit": "Create group",
+    "openChat": "Group chat",
+    "openChatBody": "Everyone in the group can read and write here.",
+    "unread": "unread"
   },
   "chat": {
     "title": "Messages",
@@ -571,7 +605,11 @@
       "delivered": "Delivered",
       "seen": "Seen",
       "failed": "Not sent"
-    }
+    },
+    "groupMembers": "{count, plural, one {# member} other {# members}}",
+    "startGroup": "Start planning. People who join later can read earlier messages.",
+    "groupArchived": "This group is archived. You can still read the chat.",
+    "seenBy": "Seen by {count} of {total}"
   },
   "notifications": {
     "title": "Notifications",
@@ -707,7 +745,8 @@
       "appealFrom": "{name} appealed: {action}",
       "originalReason": "Original reason: {reason}",
       "uphold": "Keep decision",
-      "overturn": "Overturn"
+      "overturn": "Overturn",
+      "beforeEdits": "{count, plural, one {Before the edit} other {Before # edits}}"
     },
     "audit": {
       "caption": "Every admin action, newest first",
@@ -723,5 +762,129 @@
     "title": "You’re offline",
     "body": "Oustians needs a connection. Check your Wi-Fi or mobile data, then try again.",
     "retry": "Try again"
+  },
+  "share": {
+    "copied": "Link copied",
+    "failed": "The link couldn’t be copied. Copy it from the address bar."
+  },
+  "poll": {
+    "votes": "{count, plural, =0 {No votes yet} one {# vote} other {# votes}}",
+    "ends": "ends {when}",
+    "closed": "voting has ended",
+    "voteToSee": "Vote to see the results. Other members can’t see what you chose."
+  },
+  "alt": {
+    "title": "Describe this photo",
+    "help": "Screen readers read this aloud to people who can’t see the photo.",
+    "label": "Description",
+    "placeholder": "What is in the photo, including any text on it?",
+    "save": "Save description",
+    "add": "Add description",
+    "edit": "Edit description"
+  },
+  "editPost": {
+    "title": "Edit post",
+    "text": "Post text",
+    "save": "Save changes",
+    "saved": "Changes saved",
+    "pollLocked": "People have voted, so the question can’t change.",
+    "kept": "Your post will say “Edited”. Admins can see the earlier text if someone reports it."
+  },
+  "notFound": {
+    "title": "This isn’t available",
+    "body": "It may have been deleted, or only some people can see it.",
+    "home": "Go to home"
+  },
+  "welcome": {
+    "brand": "Oustians",
+    "title": "Your whole university, under one roof.",
+    "body": "Oustians is where people at Obour University find classmates, follow events, plan presentations and talk.",
+    "join": "Create an account",
+    "signIn": "Sign in",
+    "examples": "The people, posts and events shown on this page are examples.",
+    "start": {
+      "title": "Tomorrow starts at 8:00.",
+      "body": "Make an account with your email and set up your profile. You can start right away.",
+      "phone": "It works in your browser, and you can add it to your phone’s home screen."
+    },
+    "day": {
+      "title": "One day on Oustians",
+      "morning": {
+        "time": "8:00",
+        "part": "Before the lecture",
+        "title": "Find who’s in your class",
+        "body": "Look people up by name, or start with suggestions from your faculty and year. Messages open once you’re connected."
+      },
+      "break": {
+        "time": "10:00",
+        "part": "Between lectures",
+        "title": "Ask everyone at once",
+        "body": "Post a poll and get an answer before the break is over. Try this one."
+      },
+      "noon": {
+        "time": "13:00",
+        "part": "Lunch",
+        "title": "See what’s on",
+        "body": "Events in one list, with who is going. Tap once to say you’ll be there."
+      },
+      "afternoon": {
+        "time": "16:00",
+        "part": "Group work",
+        "title": "Get the presentation done",
+        "body": "Start a group with your team, set the due date and plan it in the group chat."
+      },
+      "evening": {
+        "time": "21:00",
+        "part": "At home",
+        "title": "Choose who sees your posts",
+        "body": "Switch your account to private and only your connections see what you share."
+      }
+    },
+    "pieces": {
+      "people": {
+        "a": {
+          "name": "Mariam Adel",
+          "about": "Engineering, class of 2028"
+        },
+        "b": {
+          "name": "Youssef Sami",
+          "about": "Business, class of 2027"
+        },
+        "c": {
+          "name": "Nour Hany",
+          "about": "Pharmacy, class of 2029"
+        },
+        "connect": "Connect",
+        "asked": "Requested"
+      },
+      "poll": {
+        "question": "Where do we revise for the midterm?",
+        "a": "The library",
+        "b": "The cafeteria",
+        "c": "Online, from home",
+        "try": "Vote to see the results.",
+        "example": "example"
+      },
+      "event": {
+        "title": "Film night: short films by students",
+        "when": "Thursday, 6:00 PM",
+        "place": "Main hall"
+      },
+      "chat": {
+        "group": "Marketing plan, due Sunday",
+        "salma": "Salma",
+        "omar": "Omar",
+        "one": "I finished the first five slides.",
+        "two": "Great, I’ll take the budget part.",
+        "three": "Rehearsal tomorrow at 4?"
+      },
+      "privacy": {
+        "switch": "Private account",
+        "off": "Signed-in members can see your posts.",
+        "on": "Only your connections can see your posts.",
+        "members": "Nothing you post shows without signing in.",
+        "block": "Block anyone, and they can’t find or message you."
+      }
+    }
   }
 }

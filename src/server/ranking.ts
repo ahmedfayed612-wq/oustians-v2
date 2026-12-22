@@ -45,7 +45,7 @@ export function pointsCte(me: string, at: SQL = sql`now()`) {
     union all
     select case when v.user_low = ${me}::uuid then v.user_high else v.user_low end, 5.0, max(m.created_at)
     from messages m join conversations v on v.id = m.conversation_id
-    where m.sender_id = ${me}::uuid and m.created_at > ${at} - interval '180 days'
+    where m.sender_id = ${me}::uuid and v.group_id is null and m.created_at > ${at} - interval '180 days'
     group by 1, (m.created_at at time zone 'Africa/Cairo')::date
   ),
   points as (

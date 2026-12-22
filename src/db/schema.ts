@@ -12,6 +12,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -22,8 +23,10 @@ import {
   smallint,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 // ---------------------------------------------------------------------------
@@ -270,6 +273,7 @@ export const posts = pgTable(
     commentCount: integer("comment_count").notNull().default(0),
     /** Set by an admin: sits above the ranked feed until this time. */
     pinnedUntil: ts("pinned_until"),
+    editedAt: ts("edited_at"),
     createdAt: createdAt(),
   },
   (t) => [
@@ -291,10 +295,69 @@ export const postMedia = pgTable(
     height: integer("height").notNull(),
     blurDataUrl: text("blur_data_url"),
     position: smallint("position").notNull(),
+    /** What the photo shows, written by the author for people who can't see it. */
+    alt: text("alt"),
   },
   (t) => [
     uniqueIndex("post_media_position_key").on(t.postId, t.position),
     check("post_media_max_four", sql`${t.position} between 0 and 3`),
+    check("post_media_alt_len", sql`char_length(${t.alt}) <= 500`),
+  ],
+);
+
+/** What a post said before each edit, so a reported post can't be quietly rewritten. Admins only. */
+export const postEdits = pgTable(
+  "post_edits",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("post_edits_post_idx").on(t.postId, t.createdAt)],
+);
+
+/** One question per post: the post's text asks it. */
+export const polls = pgTable("polls", {
+  postId: uuid("post_id")
+    .primaryKey()
+    .references(() => posts.id, { onDelete: "cascade" }),
+  endsAt: ts("ends_at").notNull(),
+});
+
+export const pollOptions = pgTable(
+  "poll_options",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => polls.postId, { onDelete: "cascade" }),
+    position: smallint("position").notNull(),
+    label: text("label").notNull(),
+  },
+  (t) => [
+    uniqueIndex("poll_options_position_key").on(t.postId, t.position),
+    unique("poll_options_post_id_key").on(t.postId, t.id),
+    check("poll_options_max_four", sql`${t.position} between 0 and 3`),
+    check("poll_options_label_len", sql`char_length(${t.label}) between 1 and 80`),
+  ],
+);
+
+/** One vote per person. Who voted for what is never shown to anyone. */
+export const pollVotes = pgTable(
+  "poll_votes",
+  {
+    postId: uuid("post_id").notNull(),
+    userId: userRef("user_id").notNull(),
+    optionId: uuid("option_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.postId, t.userId] }),
+    foreignKey({ name: "poll_votes_option_fk", columns: [t.postId, t.optionId], foreignColumns: [pollOptions.postId, pollOptions.id] }).onDelete("cascade"),
+    index("poll_votes_option_idx").on(t.optionId),
   ],
 );
 
@@ -394,19 +457,24 @@ export const storyViews = pgTable(
 );
 
 // ---------------------------------------------------------------------------
-// Messaging (1:1 between accepted connections)
+// Messaging: 1:1 between accepted connections, or one chat per presentation group
 // ---------------------------------------------------------------------------
 export const conversations = pgTable(
   "conversations",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    userLow: userRef("user_low").notNull(),
-    userHigh: userRef("user_high").notNull(),
+    /** Both set for a 1:1 chat, both empty for a group chat. */
+    userLow: userRef("user_low"),
+    userHigh: userRef("user_high"),
+    /** Set for a group chat. Triggers keep its members the same as the group's. */
+    groupId: uuid("group_id").references((): AnyPgColumn => presentationGroups.id, { onDelete: "cascade" }),
     lastMessageAt: ts("last_message_at"),
     createdAt: createdAt(),
   },
   (t) => [
     uniqueIndex("conversations_pair_key").on(t.userLow, t.userHigh),
+    uniqueIndex("conversations_group_key").on(t.groupId),
+    check("conversations_one_kind", sql`(${t.groupId} is null) = (${t.userLow} is not null) and (${t.groupId} is null) = (${t.userHigh} is not null)`),
     check("conversations_ordered_pair", sql`${t.userLow} < ${t.userHigh}`),
   ],
 );

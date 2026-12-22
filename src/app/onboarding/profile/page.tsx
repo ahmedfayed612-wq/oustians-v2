@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+import { NEXT_COOKIE, safeNext } from "@/lib/next-path";
 import { getTranslations } from "next-intl/server";
 import { onboardingGuard } from "../guard";
 import { ProfileForm } from "@/components/profile/profile-form";
@@ -20,7 +22,7 @@ export default async function ProfileSetupPage() {
       <p className="mb-8 mt-2 text-muted-foreground">{t("body")}</p>
       <ProfileForm
         mode="setup"
-        redirectTo="/"
+        redirectTo={safeNext((await cookies()).get(NEXT_COOKIE)?.value) ?? "/"}
         initial={{
           displayName: p.displayName ?? v.user.name,
           handle: p.handle ?? "",

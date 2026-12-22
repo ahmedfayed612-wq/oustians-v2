@@ -18,6 +18,7 @@ export function SignInForm({ reset, next }: { reset: boolean; next: string }) {
     <form action={action} className="flex flex-col gap-5" noValidate>
       <AuthHeading title={t("title")} body={t("subtitle")} />
       {reset && !state && <FormAlert tone="success">{t("resetDone")}</FormAlert>}
+      {next && !state && !reset && <FormAlert tone="info">{t("toSee")}</FormAlert>}
       {err && !state?.field && (
         <FormAlert>
           {err === "locked"

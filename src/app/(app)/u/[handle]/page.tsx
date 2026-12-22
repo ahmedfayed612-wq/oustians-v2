@@ -45,6 +45,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ handle
           <div className="pb-1">
             <ProfileActions
               userId={p.id}
+              handle={p.handle}
               name={p.name}
               self={rel.self}
               connection={rel.connection}

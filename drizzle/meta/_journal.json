@@ -36,6 +36,13 @@
       "when": 1797974744496,
       "tag": "0004_open_sign_up_and_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797975991578,
+      "tag": "0005_posts_polls_and_group_chat",
+      "breakpoints": true
     }
   ]
 }

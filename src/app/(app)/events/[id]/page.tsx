@@ -8,6 +8,8 @@ import { eventAttendees, getEvent } from "@/server/events";
 import { RsvpControl } from "@/components/events/rsvp";
 import { EventActions } from "@/components/events/event-actions";
 import { Avatar, RoleBadge } from "@/components/ui/misc";
+import { RichText } from "@/components/ui/rich-text";
+import { ShareButton } from "@/components/share/share-button";
 import { BackLink } from "@/components/shell/back-link";
 
 export default async function EventPage({ params }: { params: Promise<{ id: string }> }) {
@@ -74,7 +76,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
           <section className="mt-8">
             <h2 className="mb-2 font-semibold">{t("about")}</h2>
             <p dir="auto" className="whitespace-pre-wrap leading-relaxed">
-              {e.description}
+              <RichText text={e.description} className="text-primary" />
             </p>
           </section>
         )}
@@ -109,6 +111,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
               {t("edit")}
             </Link>
           )}
+          <ShareButton path={`/events/${e.id}`} label={t("share")} showLabel className="h-10 rounded-md border border-border px-4 text-sm font-semibold !text-foreground" />
           <EventActions eventId={e.id} canEdit={e.canEdit && !e.cancelled} />
         </div>
       </div>

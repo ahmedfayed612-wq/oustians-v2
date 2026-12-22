@@ -1,10 +1,12 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { auth } from "@/lib/auth/server";
+import { NEXT_COOKIE, safeNext } from "@/lib/next-path";
 import { addressKey, emailKey, overLimit } from "@/server/limit";
 
 export type AuthFormState = {
@@ -132,8 +134,10 @@ export async function signInAction(_: AuthFormState, form: FormData): Promise<Au
     return { error: code, values };
   }
   await db.delete(schema.loginAttempts).where(eq(schema.loginAttempts.email, key));
-  const next = String(form.get("next") ?? "");
-  redirect(next.startsWith("/") && !next.startsWith("//") ? next : "/");
+  const jar = await cookies();
+  const next = safeNext(String(form.get("next") ?? "")) ?? safeNext(jar.get(NEXT_COOKIE)?.value);
+  jar.delete(NEXT_COOKIE);
+  redirect(next ?? "/");
 }
 
 // ---------------------------------------------------------------------------

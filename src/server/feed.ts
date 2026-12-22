@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { canSeeAuthor } from "./graph";
 import { closenessOf, feedSessionIds, pointsCte, relevanceOf, startFeedSession, visibleInOrder } from "./ranking";
+import { matchesAll } from "./search";
 import { signMany } from "./storage";
 
 export type ReactionKind = (typeof schema.reactionKind.enumValues)[number];
@@ -17,12 +18,23 @@ export type AuthorDTO = {
   accountType: "student" | "faculty" | "staff";
 };
 
+export type PollDTO = {
+  endsAt: string;
+  closed: boolean;
+  total: number;
+  myOption: string | null;
+  /** `votes` is null until you vote, unless it is your poll or voting is over. */
+  options: { id: string; label: string; votes: number | null }[];
+};
+
 export type PostDTO = {
   id: string;
   body: string;
   createdAt: string;
+  editedAt: string | null;
   author: AuthorDTO;
-  media: { url: string; width: number; height: number; blur: string | null }[];
+  media: { id: string; url: string; width: number; height: number; blur: string | null; alt: string | null }[];
+  poll: PollDTO | null;
   reactionCount: number;
   commentCount: number;
   myReaction: ReactionKind | null;
@@ -124,6 +136,56 @@ export async function getPost(me: string, postId: string) {
   return (await hydratePosts(me, rows))[0] ?? null;
 }
 
+/** Newest first. Every word must appear; private accounts and blocks apply as everywhere else. */
+export async function searchPosts(me: string, campusId: string, q: string, limit = 30) {
+  const match = matchesAll(q, sql`fold_name(${schema.posts.body})`);
+  if (!match) return [];
+  const rows = await db
+    .select()
+    .from(schema.posts)
+    .where(and(eq(schema.posts.campusId, campusId), isNull(schema.posts.deletedAt), isNull(schema.posts.hiddenAt), match, canSeeAuthor(me, schema.posts.authorId)))
+    .orderBy(desc(schema.posts.createdAt), desc(schema.posts.id))
+    .limit(limit);
+  return hydratePosts(me, rows);
+}
+
+async function getPolls(me: string, posts: { id: string; authorId: string }[]): Promise<Map<string, PollDTO>> {
+  const ids = posts.map((p) => p.id);
+  const polls = await db.select({ postId: schema.polls.postId, endsAt: schema.polls.endsAt }).from(schema.polls).where(inArray(schema.polls.postId, ids));
+  if (!polls.length) return new Map();
+  const pollIds = polls.map((p) => p.postId);
+  const [options, mine] = await Promise.all([
+    db
+      .select({ id: schema.pollOptions.id, postId: schema.pollOptions.postId, label: schema.pollOptions.label, votes: sql<number>`(select count(*)::int from poll_votes v where v.option_id = ${schema.pollOptions.id})` })
+      .from(schema.pollOptions)
+      .where(inArray(schema.pollOptions.postId, pollIds))
+      .orderBy(asc(schema.pollOptions.position)),
+    db
+      .select({ postId: schema.pollVotes.postId, optionId: schema.pollVotes.optionId })
+      .from(schema.pollVotes)
+      .where(and(eq(schema.pollVotes.userId, me), inArray(schema.pollVotes.postId, pollIds))),
+  ]);
+  const now = new Date();
+  return new Map(
+    polls.map((p) => {
+      const opts = options.filter((o) => o.postId === p.postId);
+      const myOption = mine.find((v) => v.postId === p.postId)?.optionId ?? null;
+      const closed = p.endsAt <= now;
+      const open = closed || myOption !== null || posts.find((x) => x.id === p.postId)?.authorId === me;
+      return [
+        p.postId,
+        {
+          endsAt: p.endsAt.toISOString(),
+          closed,
+          total: opts.reduce((n, o) => n + o.votes, 0),
+          myOption,
+          options: opts.map((o) => ({ id: o.id, label: o.label, votes: open ? o.votes : null })),
+        },
+      ];
+    }),
+  );
+}
+
 export async function getAuthors(ids: string[]): Promise<Map<string, AuthorDTO>> {
   const unique = [...new Set(ids)];
   if (!unique.length) return new Map();
@@ -148,8 +210,9 @@ export async function getAuthors(ids: string[]): Promise<Map<string, AuthorDTO>>
 async function hydratePosts(me: string, posts: (typeof schema.posts.$inferSelect)[]): Promise<PostDTO[]> {
   if (!posts.length) return [];
   const ids = posts.map((p) => p.id);
-  const [authors, media, mine, breakdown, [viewer]] = await Promise.all([
+  const [authors, polls, media, mine, breakdown, [viewer]] = await Promise.all([
     getAuthors(posts.map((p) => p.authorId)),
+    getPolls(me, posts),
     db.select().from(schema.postMedia).where(inArray(schema.postMedia.postId, ids)).orderBy(asc(schema.postMedia.position)),
     db
       .select({ targetId: schema.reactions.targetId, kind: schema.reactions.kind })
@@ -168,10 +231,12 @@ async function hydratePosts(me: string, posts: (typeof schema.posts.$inferSelect
     id: p.id,
     body: p.body,
     createdAt: p.createdAt.toISOString(),
+    editedAt: p.editedAt?.toISOString() ?? null,
     author: authors.get(p.authorId)!,
+    poll: polls.get(p.id) ?? null,
     media: media
       .filter((m) => m.postId === p.id)
-      .map((m) => ({ url: sign(m.storageKey)!, width: m.width, height: m.height, blur: m.blurDataUrl })),
+      .map((m) => ({ id: m.id, url: sign(m.storageKey)!, width: m.width, height: m.height, blur: m.blurDataUrl, alt: m.alt })),
     reactionCount: p.reactionCount,
     commentCount: p.commentCount,
     myReaction: mine.find((r) => r.targetId === p.id)?.kind ?? null,

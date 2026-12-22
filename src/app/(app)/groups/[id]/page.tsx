@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
-import { CalendarClock, Crown, MessageCircle } from "lucide-react";
+import { CalendarClock, ChevronLeft, Crown, MessageCircle, MessagesSquare } from "lucide-react";
 import { requireMember } from "@/server/viewer";
 import { getGroup, invitableConnections } from "@/server/groups";
 import { Avatar } from "@/components/ui/misc";
@@ -39,6 +39,22 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
           <p className="mb-3 font-medium">{t("youreInvited")}</p>
           <GroupInviteButtons groupId={g.id} />
         </div>
+      )}
+      {g.chat && (
+        <Link href={`/messages/${g.chat.id}`} className="mt-6 flex items-center gap-3 rounded-lg bg-primary p-4 text-primary-foreground transition-colors hover:bg-primary-hover">
+          <MessagesSquare className="size-6 shrink-0" aria-hidden />
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">{t("openChat")}</span>
+            <span className="block text-sm opacity-85">{t("openChatBody")}</span>
+          </span>
+          {g.chat.unread > 0 && (
+            <span className="grid h-6 min-w-6 place-items-center rounded-full bg-primary-foreground px-2 text-sm font-bold text-primary tabular-nums">
+              {g.chat.unread}
+              <span className="sr-only"> {t("unread")}</span>
+            </span>
+          )}
+          <ChevronLeft className="size-5 shrink-0 ltr:rotate-180" aria-hidden />
+        </Link>
       )}
       <section className="mt-8" aria-labelledby="members-h">
         <div className="mb-3 flex items-center justify-between gap-3">

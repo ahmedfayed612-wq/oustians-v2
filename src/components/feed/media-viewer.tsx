@@ -7,7 +7,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { AnimatePresence, motion } from "motion/react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 
-type M = { url: string; width: number; height: number; blur: string | null };
+type M = { url: string; width: number; height: number; blur: string | null; alt: string | null };
 
 export function MediaViewer({ media, start, onClose }: { media: M[]; start: number; onClose: () => void }) {
   const t = useTranslations("feed");
@@ -63,9 +63,14 @@ export function MediaViewer({ media, start, onClose }: { media: M[]; start: numb
           onClick={(e) => e.stopPropagation()}
           className="relative h-[85dvh] w-[94vw] max-w-5xl"
         >
-          <Image src={m.url} alt="" fill className="object-contain" sizes="94vw" unoptimized />
+          <Image src={m.url} alt={m.alt ?? ""} fill className="object-contain" sizes="94vw" unoptimized />
         </motion.div>
       </AnimatePresence>
+      {m.alt && (
+        <p dir="auto" className="absolute inset-x-4 bottom-12 mx-auto max-h-24 max-w-2xl overflow-y-auto rounded-md bg-black/65 px-4 py-2 text-center text-sm text-white" onClick={(e) => e.stopPropagation()}>
+          {m.alt}
+        </p>
+      )}
       {media.length > 1 && (
         <>
           <button type="button" aria-label={t("previous")} onClick={(e) => (e.stopPropagation(), go(-1))} disabled={i === 0} className="absolute start-3 grid size-11 place-items-center rounded-full bg-white/10 text-white disabled:opacity-30">

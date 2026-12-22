@@ -9,6 +9,7 @@ import { addCommentAction, deleteCommentAction, loadCommentsAction } from "@/act
 import type { CommentDTO } from "@/server/feed";
 import { Avatar, ErrorState, Skeleton } from "@/components/ui/misc";
 import { toast } from "@/components/ui/toast";
+import { RichText } from "@/components/ui/rich-text";
 import { useErrorText } from "@/components/auth/use-error-text";
 import { useMe } from "@/components/shell/app-shell";
 import { ReactionBar } from "./reactions";
@@ -39,7 +40,7 @@ function CommentRow({
             <p className="text-sm italic text-muted-foreground">{t("commentDeleted")}</p>
           ) : (
             <p dir="auto" className="whitespace-pre-wrap break-words text-sm">
-              {c.body}
+              <RichText text={c.body} className="text-primary" />
             </p>
           )}
         </div>

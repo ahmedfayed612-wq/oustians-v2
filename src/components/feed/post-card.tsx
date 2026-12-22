@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { AnimatePresence, motion } from "motion/react";
-import { Ellipsis, Flag, MessageSquare, Pin, PinOff, Trash } from "lucide-react";
+import { Ellipsis, Flag, MessageSquare, Pencil, Pin, PinOff, Trash } from "lucide-react";
 import { deletePostAction, pinPostAction, restorePostAction } from "@/actions/feed";
 import type { PostDTO } from "@/server/feed";
 import { Avatar, VerifiedTick } from "@/components/ui/misc";
@@ -17,8 +17,13 @@ import { ReactionBar } from "./reactions";
 import { ReportSheet } from "./report-sheet";
 import { CommentThread } from "./comments";
 import { MediaViewer } from "./media-viewer";
+import { Poll } from "./poll";
+import { EditPostSheet } from "./edit-post";
+import { RichText } from "@/components/ui/rich-text";
+import { ShareButton } from "@/components/share/share-button";
 
-export function AuthorLine({ author, at, extra }: { author: PostDTO["author"]; at: string; extra?: React.ReactNode }) {
+export function AuthorLine({ author, at, extra, edited }: { author: PostDTO["author"]; at: string; extra?: React.ReactNode; edited?: string | null }) {
+  const t = useTranslations("feed");
   const f = useFormatter();
   const now = useNow({ updateInterval: 60000 });
   return (
@@ -40,6 +45,12 @@ export function AuthorLine({ author, at, extra }: { author: PostDTO["author"]; a
           <time dateTime={at} title={f.dateTime(new Date(at), "long")}>
             {f.relativeTime(new Date(Math.min(new Date(at).getTime(), now.getTime())), now)}
           </time>
+          {edited && (
+            <span title={f.dateTime(new Date(edited), "long")}>
+              <span aria-hidden> · </span>
+              {t("edited")}
+            </span>
+          )}
         </p>
       </div>
     </div>
@@ -63,7 +74,7 @@ function MediaGrid({ media, onOpen }: { media: PostDTO["media"]; onOpen: (i: num
           key={i}
           type="button"
           onClick={() => onOpen(i)}
-          aria-label={t("openPhoto", { n: i + 1, total: n })}
+          aria-label={m.alt ? `${m.alt} (${t("openPhoto", { n: i + 1, total: n })})` : t("openPhoto", { n: i + 1, total: n })}
           className={cn(
             "relative overflow-hidden bg-muted",
             n === 1 ? "max-h-[520px]" : "aspect-square",
@@ -95,7 +106,7 @@ function PostBody({ body }: { body: string }) {
   return (
     <div className="mt-3">
       <p dir="auto" className={cn("whitespace-pre-wrap break-words text-[15px] leading-relaxed", long && !open && "line-clamp-6")}>
-        {body}
+        <RichText text={body} className="text-primary" />
       </p>
       {long && (
         <button type="button" onClick={() => setOpen((o) => !o)} className="mt-1 text-sm font-semibold text-primary hover:underline">
@@ -106,9 +117,12 @@ function PostBody({ body }: { body: string }) {
   );
 }
 
-export function PostCard({ post, onRemoved, defaultOpenComments }: { post: PostDTO; onRemoved?: (id: string, restore?: () => void) => void; defaultOpenComments?: boolean }) {
+export function PostCard({ post: initialPost, onRemoved, defaultOpenComments }: { post: PostDTO; onRemoved?: (id: string, restore?: () => void) => void; defaultOpenComments?: boolean }) {
   const t = useTranslations("feed");
   const errorText = useErrorText();
+  const [saved, setSaved] = useState<PostDTO | null>(null);
+  const post = saved ?? initialPost;
+  const [editing, setEditing] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [commentsOpen, setCommentsOpen] = useState(Boolean(defaultOpenComments));
   const [commentCount, setCommentCount] = useState(post.commentCount);
@@ -163,7 +177,7 @@ export function PostCard({ post, onRemoved, defaultOpenComments }: { post: PostD
           )}
           <header className="flex items-start justify-between gap-3">
             <div id={`post-${post.id}-by`} className="min-w-0 flex-1">
-              <AuthorLine author={post.author} at={post.createdAt} />
+              <AuthorLine author={post.author} at={post.createdAt} edited={post.editedAt} />
             </div>
             <Menu>
               <MenuTrigger
@@ -176,6 +190,11 @@ export function PostCard({ post, onRemoved, defaultOpenComments }: { post: PostD
                 {post.canPin && (
                   <MenuItem onSelect={togglePin} icon={pinned ? <PinOff className="size-4" aria-hidden /> : <Pin className="size-4" aria-hidden />}>
                     {t(pinned ? "unpin" : "pin")}
+                  </MenuItem>
+                )}
+                {post.mine && (
+                  <MenuItem onSelect={() => setEditing(true)} icon={<Pencil className="size-4" aria-hidden />}>
+                    {t("edit")}
                   </MenuItem>
                 )}
                 {post.mine ? (
@@ -191,18 +210,22 @@ export function PostCard({ post, onRemoved, defaultOpenComments }: { post: PostD
             </Menu>
           </header>
           <PostBody body={post.body} />
+          {post.poll && <Poll postId={post.id} initial={post.poll} question={post.body} mine={post.mine} />}
           <MediaGrid media={post.media} onOpen={setViewer} />
           <footer className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
             <ReactionBar targetType="post" targetId={post.id} initialMine={post.myReaction} initialCount={post.reactionCount} />
-            <button
-              type="button"
-              onClick={() => setCommentsOpen((o) => !o)}
-              aria-expanded={commentsOpen}
-              className="flex h-9 items-center gap-1.5 rounded-full px-3 text-sm text-muted-foreground hover:bg-secondary"
-            >
-              <MessageSquare className="size-[18px]" aria-hidden />
-              {commentCount > 0 ? t("comments", { count: commentCount }) : t("comment")}
-            </button>
+            <div className="flex items-center">
+              <button
+                type="button"
+                onClick={() => setCommentsOpen((o) => !o)}
+                aria-expanded={commentsOpen}
+                className="flex h-9 items-center gap-1.5 rounded-full px-3 text-sm text-muted-foreground hover:bg-secondary"
+              >
+                <MessageSquare className="size-[18px]" aria-hidden />
+                {commentCount > 0 ? t("comments", { count: commentCount }) : t("comment")}
+              </button>
+              <ShareButton path={`/p/${post.id}`} label={t("share")} className="size-9 rounded-full" />
+            </div>
           </footer>
           <AnimatePresence initial={false}>
             {commentsOpen && (
@@ -212,6 +235,7 @@ export function PostCard({ post, onRemoved, defaultOpenComments }: { post: PostD
             )}
           </AnimatePresence>
           <ReportSheet open={reporting} onOpenChange={setReporting} targetType="post" targetId={post.id} />
+          {post.mine && <EditPostSheet post={post} open={editing} onOpenChange={setEditing} onSaved={setSaved} />}
           {viewer !== null && <MediaViewer media={post.media} start={viewer} onClose={() => setViewer(null)} />}
         </motion.article>
       )}
