@@ -277,8 +277,9 @@ export const posts = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
-    index("posts_feed_idx").on(t.campusId, t.createdAt.desc(), t.id.desc()),
-    index("posts_author_idx").on(t.authorId, t.createdAt.desc()),
+    index("posts_feed_idx").on(t.campusId, t.createdAt.desc().nullsFirst(), t.id.desc().nullsFirst()),
+    index("posts_author_idx").on(t.authorId, t.createdAt.desc().nullsFirst()),
+    index("posts_pinned_idx").on(t.campusId, t.pinnedUntil).where(sql`${t.pinnedUntil} is not null`),
     check("posts_body_len", sql`char_length(${t.body}) <= 5000`),
   ],
 );
@@ -412,6 +413,24 @@ export const postViews = pgTable(
 );
 
 /** The saved order of one For you load, so later pages never repeat or skip posts. Kept 30 minutes. */
+export const postStats = pgTable("post_stats", {
+  postId: uuid("post_id")
+    .primaryKey()
+    .references(() => posts.id, { onDelete: "cascade" }),
+  /** People other than the author who reacted or commented. */
+  engaged: integer("engaged").notNull(),
+  /** People other than the author who saw it. */
+  views: integer("views").notNull(),
+});
+
+/** When each campus's post_stats were last counted, so only one request does it. */
+export const postStatsRuns = pgTable("post_stats_runs", {
+  campusId: uuid("campus_id")
+    .primaryKey()
+    .references(() => campuses.id, { onDelete: "cascade" }),
+  countedAt: ts("counted_at").notNull(),
+});
+
 export const feedSessions = pgTable(
   "feed_sessions",
   {
@@ -525,7 +544,7 @@ export const messageReceipts = pgTable(
     deliveredAt: ts("delivered_at"),
     seenAt: ts("seen_at"),
   },
-  (t) => [primaryKey({ columns: [t.messageId, t.userId] })],
+  (t) => [primaryKey({ columns: [t.messageId, t.userId] }), index("message_receipts_undelivered_idx").on(t.userId).where(sql`${t.deliveredAt} is null`)],
 );
 
 export const messageHides = pgTable(
@@ -653,7 +672,10 @@ export const notifications = pgTable(
     readAt: ts("read_at"),
     createdAt: createdAt(),
   },
-  (t) => [index("notifications_user_idx").on(t.userId, t.createdAt.desc())],
+  (t) => [
+    index("notifications_user_idx").on(t.userId, t.createdAt.desc().nullsFirst()),
+    index("notifications_unread_idx").on(t.userId).where(sql`${t.readAt} is null`),
+  ],
 );
 
 export const reports = pgTable(

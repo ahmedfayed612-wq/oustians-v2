@@ -15,7 +15,7 @@ Sign-up is email/password, email code, then profile. Manual approval was part of
 Every page is per-member and dynamic, so the partial-prerendering cache adds risk without benefit at launch.
 
 ## DEC-005 Live updates over server-sent events
-`/api/live` streams unread counts and changed conversations once a second, using the database clock. Opening the stream marks messages as delivered. Good for launch scale; move to Neon Realtime or a WebSocket function if load requires it.
+`/api/live` streams unread counts and changed conversations. Until 29 Dec 2026 every open app asked the database once a second. Now triggers announce changes with `NOTIFY` (ids only, never text), and `src/server/live.ts` keeps one listening connection per copy of the server and passes changes on to the people connected to it. Nothing changing means no queries, apart from one check of all counts a minute. If the listening connection drops, it checks every 5 seconds until it is back, then tells browsers to fetch again. It needs only PostgreSQL, so it works the same on Neon and on a university server. `DATABASE_URL_UNPOOLED` must be set and must not go through a transaction pooler, which forgets who is listening. Opening the stream marks messages as delivered.
 
 ## DEC-006 Media
 Uploads go through `/api/uploads`, are checked and re-encoded to WebP with metadata stripped (sharp), and are served by short-lived signed URLs. Posts accept only keys the author uploaded.
@@ -48,6 +48,19 @@ Posts and events match when every word appears, using the same Arabic letter fol
 Signed-out visitors to `/` see `/welcome`; any other link goes to sign-in and opens afterwards, also after a new sign-up (`oust_next` cookie, one hour). Link previews are the same for every page, so they never reveal names or posts. `robots.txt` allows only the welcome and sign-in pages.
 
 Check DEC-011 to DEC-014 with `scripts/social-check.ts` against a copy of the database.
+
+## DEC-016 Ready for 800 people at once (29 Dec 2026)
+Aim: 4,000 members with 800 online. Besides DEC-005:
+- Reaction, comment and view counts used by For you are the same for every reader, so they are counted once every 30 seconds into `post_stats` instead of on every visit. The formula is unchanged.
+- The "new posts" button asks only for newer posts (`newPostsAction`), not the whole feed.
+- `posts_feed_idx`, `posts_author_idx` and `notifications_user_idx` sorted nulls last, which no query asks for, so Latest read every post ever made. They now match the queries.
+- The order of suggested people is kept for five minutes per person; who may be suggested is still checked every time.
+- Photo links are reused for five minutes, so they last 15 to 20 minutes instead of exactly 15.
+- `src/db/index.ts` uses the Neon driver for Neon and the ordinary PostgreSQL driver for any other server. `DATABASE_POOL_MAX` sets connections per copy of the server.
+
+Migration 0006 must run before this code goes live: without `post_stats` the home page fails. The older code works with the migration in place, so running it first is safe.
+
+Check with `scripts/live-check.ts`, and load test with `scripts/load/` (see its README), always on a copy.
 
 ## Admin bootstrap
 `npm run admin -- grant you@example.com` approves an account and makes it admin, with an audit entry.

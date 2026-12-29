@@ -38,6 +38,14 @@ export async function loadFeedAction(cursor: string | null, authorId?: string) {
   });
 }
 
+/** For the "new posts" button. Almost always nothing, which costs one small query. */
+export async function newPostsAction(newerThan: string) {
+  return run(z.string().datetime(), newerThan, async (since) => {
+    const v = await memberOrThrow();
+    return (await getFeed(v.user.id, v.campus.id, null, undefined, since)).posts;
+  });
+}
+
 /** Text up to 5,000 characters, up to four images already uploaded via /api/uploads, and a poll if the text asks a question. */
 export async function createPostAction(input: { id: string; body: string; images: z.infer<typeof image>[]; poll?: z.infer<typeof poll> | null }) {
   return run(

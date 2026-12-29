@@ -17,7 +17,7 @@ import {
   refreshMessagesAction,
   sendMessageAction,
 } from "@/actions/messages";
-import { useLiveEvents } from "@/components/shell/use-live";
+import { useLiveRefresh } from "@/components/shell/use-live";
 import { useMe } from "@/components/shell/app-shell";
 import { Avatar, GroupAvatar } from "@/components/ui/misc";
 import { RichText } from "@/components/ui/rich-text";
@@ -101,20 +101,24 @@ export function ChatThread({
   }, []);
 
   // Live: refetch the latest page and whatever we hold (to pick up receipts, edits, deletions).
-  useLiveEvents(
-    useCallback(
-      (e) => {
-        if (e.type !== "conversations" || !e.ids.includes(conversationId)) return;
-        // Loading the latest page while the thread is open also marks it seen.
-        if (document.visibilityState === "visible")
-          loadMessagesAction({ conversationId }).then((r) => {
-            if (r.ok) merge(r.data.messages);
-          });
-        const ids = msgsRef.current.filter((m) => !m.local && m.senderId === me.id && m.tick !== "seen").map((m) => m.id).slice(-100);
+  useLiveRefresh(
+    useCallback((e) => e.type === "resync" || (e.type === "conversations" && e.ids.includes(conversationId)), [conversationId]),
+    useCallback(() => {
+      // Own messages still waiting for a tick, unless the latest page already brought them.
+      const refresh = (have: Set<string>) => {
+        const ids = msgsRef.current.filter((m) => !m.local && m.senderId === me.id && m.tick !== "seen" && !have.has(m.id)).map((m) => m.id).slice(-100);
         if (ids.length) refreshMessagesAction({ conversationId, ids }).then((r) => r.ok && merge(r.data));
-      },
-      [conversationId, merge, me.id],
-    ),
+      };
+      // Loading the latest page while the thread is open also marks it seen.
+      if (document.visibilityState === "visible")
+        loadMessagesAction({ conversationId }).then((r) => {
+          if (!r.ok) return;
+          merge(r.data.messages);
+          refresh(new Set(r.data.messages.map((m) => m.id)));
+        });
+      else refresh(new Set());
+    }, [conversationId, merge, me.id]),
+    500,
   );
 
   useEffect(() => {

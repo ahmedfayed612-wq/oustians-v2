@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowUp } from "lucide-react";
-import { loadFeedAction } from "@/actions/feed";
+import { loadFeedAction, newPostsAction } from "@/actions/feed";
 import type { PostDTO } from "@/server/feed";
 import { EmptyState, ErrorState, PostSkeleton } from "@/components/ui/misc";
 import { PostCard } from "./post-card";
@@ -71,12 +71,14 @@ export function FeedList({
   // "New posts" pill: check every 45 s, never shift what the reader is looking at.
   useEffect(() => {
     if (authorId) return;
+    let from = since ?? postsRef.current[0]?.createdAt ?? new Date().toISOString();
     const h = setInterval(async () => {
       if (document.visibilityState !== "visible") return;
-      const res = await loadFeedAction(null);
-      if (!res.ok) return;
-      const current = postsRef.current;
-      setFresh(res.data.posts.filter((p) => !current.some((x) => x.id === p.id) && (since ? p.createdAt > since : !current[0] || p.createdAt > current[0].createdAt)));
+      const res = await newPostsAction(from);
+      if (!res.ok || !res.data.length) return;
+      from = res.data[0].createdAt;
+      const known = new Set(postsRef.current.map((p) => p.id));
+      setFresh((f) => [...res.data.filter((p) => !known.has(p.id) && !f.some((x) => x.id === p.id)), ...f]);
     }, 45000);
     return () => clearInterval(h);
   }, [authorId, since]);

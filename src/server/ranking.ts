@@ -1,7 +1,7 @@
 import "server-only";
 import { and, desc, eq, gt, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { db, schema, type Tx } from "@/db";
-import { canSeeAuthor } from "./graph";
+import { activeMember, canSeeAuthor } from "./graph";
 
 /**
  * How Oustians decides what comes first. The full explanation is in
@@ -23,6 +23,8 @@ export const RANKING = {
   sessionSize: 200,
   sessionMinutes: 30,
   viewDays: 30,
+  /** How old the shared reaction, comment and view counts may be. */
+  statsSeconds: 30,
 } as const;
 
 type Executor = typeof db | Tx;
@@ -62,44 +64,86 @@ export const relevanceOf = (person: SQL, viewer: SQL) => sql`(
   0.5 * coalesce(not ${person}.hide_faculty and ${person}.faculty = ${viewer}.faculty, false)::int
   + 0.5 * coalesce(not ${person}.hide_year and ${person}.graduation_year = ${viewer}.graduation_year, false)::int)`;
 
-/** Scores every post from the last week that `me` may see and hasn't seen yet. */
+let nextCount = 0;
+
+/**
+ * Counts who engaged with and who saw each post of the last week, into
+ * post_stats. The answer is the same for every reader, so it is worked out once
+ * for everybody rather than on every visit. Whoever comes first after the
+ * counts get old does it; the others carry on with the previous ones.
+ */
+export async function countPostStats(campusId: string, force = false) {
+  if (!force && Date.now() < nextCount) return;
+  nextCount = Date.now() + RANKING.statsSeconds * 1000;
+  const { rows } = await db.execute(sql`
+    insert into post_stats_runs as r (campus_id, counted_at) values (${campusId}::uuid, now())
+    on conflict (campus_id) do update set counted_at = excluded.counted_at
+      where ${force} or r.counted_at < now() - make_interval(secs => ${RANKING.statsSeconds}::int)
+    returning 1`);
+  if (!rows.length) return; // another copy of the server just did
+  await db.execute(sql`
+    with recent as materialized (
+      select id, author_id from posts
+      where campus_id = ${campusId}::uuid and created_at > now() - make_interval(days => ${RANKING.windowDays}::int + 1) and deleted_at is null
+    ),
+    engagement as (
+      select e.post_id, count(*)::int as n from (
+        select r.target_id as post_id, r.user_id from recent p join reactions r on r.target_type = 'post' and r.target_id = p.id where r.user_id <> p.author_id
+        union
+        select cm.post_id, cm.author_id from recent p join comments cm on cm.post_id = p.id
+        where cm.deleted_at is null and cm.hidden_at is null and cm.author_id <> p.author_id
+      ) e group by e.post_id
+    ),
+    seen_by as (
+      select pv.post_id, count(*)::int as n from recent p join post_views pv on pv.post_id = p.id where pv.viewer_id <> p.author_id group by pv.post_id
+    )
+    insert into post_stats as s (post_id, engaged, views)
+    select p.id, coalesce(e.n, 0), coalesce(v.n, 0) from recent p left join engagement e on e.post_id = p.id left join seen_by v on v.post_id = p.id
+    order by p.id
+    on conflict (post_id) do update set engaged = excluded.engaged, views = excluded.views
+      where (s.engaged, s.views) is distinct from (excluded.engaged, excluded.views)`);
+}
+
+/** Scores every post from the last week that `me` may see and hasn't seen yet. A given `at` also counts everything afresh. */
 export async function rankPosts(me: string, campusId: string, opts: { at?: Date; tx?: Executor } = {}): Promise<Ranked[]> {
+  await countPostStats(campusId, Boolean(opts.at));
   const at = opts.at ? sql`${opts.at.toISOString()}::timestamptz` : sql`now()`;
   const { rows } = await (opts.tx ?? db).execute<{ id: string; author_id: string; score: number; views: number }>(sql`
     with viewer as (select faculty, graduation_year from profiles where user_id = ${me}::uuid),
     ${pointsCte(me, at)},
+    blocked as (
+      select blocked_id as id from blocks where blocker_id = ${me}::uuid union select blocker_id from blocks where blocked_id = ${me}::uuid
+    ),
+    friends as (
+      select user_high as id from connections where user_low = ${me}::uuid and status = 'accepted'
+      union all select user_low from connections where user_high = ${me}::uuid and status = 'accepted'
+    ),
+    -- The rule of canSeeAuthor(), worked out for all authors together.
+    authors as materialized (
+      select p.user_id, p.faculty, p.graduation_year, p.hide_faculty, p.hide_year from profiles p
+      where ${activeMember} and p.user_id <> ${me}::uuid
+        and (not p.is_private or p.user_id in (select id from friends))
+        and p.user_id not in (select id from blocked)
+        and p.user_id not in (select muted_id from mutes where muter_id = ${me}::uuid)
+    ),
     candidates as materialized (
       select post.id, post.author_id, post.created_at
       from posts post
       where post.campus_id = ${campusId}::uuid
         and post.created_at > ${at} - make_interval(days => ${RANKING.windowDays}::int) and post.created_at <= ${at}
         and post.deleted_at is null and post.hidden_at is null
-        and post.author_id <> ${me}::uuid
-        and ${canSeeAuthor(me, sql`post.author_id`)}
-        and not exists (select 1 from mutes mu where mu.muter_id = ${me}::uuid and mu.muted_id = post.author_id)
+        and post.author_id in (select user_id from authors)
         and not exists (select 1 from post_views pv where pv.viewer_id = ${me}::uuid and pv.post_id = post.id)
     ),
-    engagement as (
-      select e.post_id, count(*) as engaged from (
-        select r.target_id as post_id, r.user_id from candidates ca join reactions r on r.target_type = 'post' and r.target_id = ca.id where r.user_id <> ca.author_id
-        union
-        select cm.post_id, cm.author_id from candidates ca join comments cm on cm.post_id = ca.id
-        where cm.deleted_at is null and cm.hidden_at is null and cm.author_id <> ca.author_id
-      ) e group by e.post_id
-    ),
-    seen_by as (
-      select pv.post_id, count(*) as views from candidates ca join post_views pv on pv.post_id = ca.id where pv.viewer_id <> ca.author_id group by pv.post_id
-    ),
     counted as (
-      select ca.*, coalesce(en.engaged, 0) as engaged, coalesce(sb.views, 0) as views,
+      select ca.*, coalesce(ps.engaged, 0) as engaged, coalesce(ps.views, 0) as views,
         ${closenessOf(sql`pt.pts`)} as closeness,
         ${relevanceOf(sql`a`, sql`viewer`)} as relevance
       from candidates ca
       cross join viewer
-      join profiles a on a.user_id = ca.author_id
+      join authors a on a.user_id = ca.author_id
       left join points pt on pt.who = ca.author_id
-      left join engagement en on en.post_id = ca.id
-      left join seen_by sb on sb.post_id = ca.id
+      left join post_stats ps on ps.post_id = ca.id
     )
     select id, author_id, views::int as views,
       (1 + ${RANKING.closeness}::float8 * closeness

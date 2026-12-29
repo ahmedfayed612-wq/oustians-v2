@@ -70,10 +70,29 @@ export async function storeImage(file: File, kind: Kind, ownerId: string): Promi
   return { key, width: info.width, height: info.height, blurDataUrl: `data:image/webp;base64,${blur.toString("base64")}` };
 }
 
-/** Short-lived signed URL. Call only after the caller's access to the row was checked. */
+/** Links are handed out again for this long, so the same photo isn't signed for every reader and browsers can reuse it. */
+const REUSE_SECONDS = 300;
+const MAX_LINKS = 20_000;
+const links = new Map<string, { url: Promise<string>; until: number }>();
+
+/**
+ * Short-lived signed URL, good for at least `seconds` and at most five minutes
+ * more. Call only after the caller's access to the row was checked.
+ */
 export async function signedUrl(key: string | null | undefined, seconds = 900): Promise<string | null> {
   if (!key) return null;
-  return getSignedUrl(s3, new GetObjectCommand({ Bucket, Key: key }), { expiresIn: seconds });
+  const id = `${seconds}:${key}`;
+  const now = Date.now();
+  const known = links.get(id);
+  if (known && known.until > now) return known.url;
+  if (links.size >= MAX_LINKS) {
+    for (const [k, l] of links) if (l.until <= now) links.delete(k);
+    if (links.size >= MAX_LINKS) links.clear();
+  }
+  const url = getSignedUrl(s3, new GetObjectCommand({ Bucket, Key: key }), { expiresIn: seconds + REUSE_SECONDS });
+  links.set(id, { url, until: now + REUSE_SECONDS * 1000 });
+  url.catch(() => links.delete(id));
+  return url;
 }
 
 export async function signMany<T extends string | null | undefined>(keys: T[], seconds = 900) {

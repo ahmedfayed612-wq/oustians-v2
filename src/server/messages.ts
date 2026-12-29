@@ -169,9 +169,13 @@ export async function getMessages(me: string, conversationId: string, before?: s
   return { messages: await hydrate(me, page), hasMore: more };
 }
 
-export async function getMessagesByIds(me: string, ids: string[]) {
+/** Only messages of this conversation. The caller must have checked that `me` is in it. */
+export async function getMessagesByIds(me: string, conversationId: string, ids: string[]) {
   if (!ids.length) return [];
-  const rows = await db.select().from(schema.messages).where(inArray(schema.messages.id, ids));
+  const rows = await db
+    .select()
+    .from(schema.messages)
+    .where(and(eq(schema.messages.conversationId, conversationId), inArray(schema.messages.id, ids)));
   return hydrate(me, rows);
 }
 

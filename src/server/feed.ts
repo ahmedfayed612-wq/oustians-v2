@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { canSeeAuthor } from "./graph";
 import { closenessOf, feedSessionIds, pointsCte, relevanceOf, startFeedSession, visibleInOrder } from "./ranking";
@@ -63,7 +63,7 @@ export function decodeCursor(s?: string | null): Cursor {
  * Chronological campus feed, newest first, cursor-paginated. Applies
  * visibility (private accounts, blocks), moderation and mutes in SQL.
  */
-export async function getFeed(me: string, campusId: string, cursor: string | null, authorId?: string) {
+export async function getFeed(me: string, campusId: string, cursor: string | null, authorId?: string, newerThan?: string) {
   const c = decodeCursor(cursor);
   const rows = await db
     .select()
@@ -84,6 +84,7 @@ export async function getFeed(me: string, campusId: string, cursor: string | nul
               and(eq(schema.posts.createdAt, new Date(c.at)), lt(schema.posts.id, c.id)),
             )
           : undefined,
+        newerThan ? gt(schema.posts.createdAt, new Date(newerThan)) : undefined,
       ),
     )
     .orderBy(desc(schema.posts.createdAt), desc(schema.posts.id))
@@ -311,7 +312,43 @@ export async function getComments(me: string, postId: string): Promise<CommentDT
  * year. Hidden fields, and any detail of a private account, add nothing.
  */
 export async function getSuggestions(me: string, limit = 8): Promise<(AuthorDTO & { mutuals: number; faculty: string | null })[]> {
-  const rows = await db.execute<{ user_id: string; mutuals: number; faculty: string | null }>(sql`
+  const kept = limit <= SUGGESTIONS_KEPT ? suggested.get(me) : undefined;
+  if (kept && kept.until > Date.now()) {
+    const list = await showSuggestions(me, kept.people, limit);
+    if (list.length === limit) return list;
+  }
+  const people = await rankSuggestions(me, Math.max(limit, SUGGESTIONS_KEPT));
+  if (suggested.size >= 5000) suggested.clear();
+  suggested.set(me, { people, until: Date.now() + SUGGESTIONS_MS });
+  return showSuggestions(me, people, limit);
+}
+
+/** The order may be a few minutes old. Who may be suggested, and what is shown of them, never is. */
+async function showSuggestions(me: string, people: { user_id: string; mutuals: number }[], limit: number) {
+  if (!people.length) return [];
+  const { rows } = await db.execute<{ user_id: string; faculty: string | null }>(sql`
+    select p.user_id, case when p.hide_faculty or p.is_private then null else p.faculty end as faculty
+    from profiles p where p.user_id = any(${sql.param(people.map((x) => x.user_id))}::uuid[]) and ${mayBeSuggested(me)}`);
+  const allowed = new Map(rows.map((r) => [r.user_id, r.faculty]));
+  const list = people.filter((x) => allowed.has(x.user_id)).slice(0, limit);
+  const authors = await getAuthors(list.map((x) => x.user_id));
+  return list.map((x) => ({ ...authors.get(x.user_id)!, mutuals: x.mutuals, faculty: allowed.get(x.user_id) ?? null }));
+}
+
+/** Ranking looks at everyone on campus, so each person's order is kept for a few minutes. */
+const SUGGESTIONS_MS = 5 * 60_000;
+const SUGGESTIONS_KEPT = 40;
+const suggested = new Map<string, { people: { user_id: string; mutuals: number }[]; until: number }>();
+
+/** SQL, for a profile aliased p: active, not already connected or asked, and no block either way. */
+const mayBeSuggested = (me: string) => sql`p.user_id <> ${me}::uuid
+        and p.status = 'approved' and p.deletion_requested_at is null
+        and not exists (select 1 from connections c where c.user_low = least(p.user_id, ${me}::uuid) and c.user_high = greatest(p.user_id, ${me}::uuid) and (c.status <> 'declined' or c.requester_id = ${me}::uuid))
+        and not exists (select 1 from blocks b where b.blocker_id = ${me}::uuid and b.blocked_id = p.user_id)
+        and not exists (select 1 from blocks b where b.blocker_id = p.user_id and b.blocked_id = ${me}::uuid)`;
+
+async function rankSuggestions(me: string, limit: number) {
+  const { rows } = await db.execute<{ user_id: string; mutuals: number }>(sql`
     with mine as materialized (
       select f.uid, 1 / ln((select count(*) from connections x where x.status = 'accepted' and (x.user_low = f.uid or x.user_high = f.uid)) + 1.0) as weight
       from (select case when user_low = ${me}::uuid then user_high else user_low end as uid
@@ -340,21 +377,16 @@ export async function getSuggestions(me: string, limit = 8): Promise<(AuthorDTO 
       left join mutual mu on mu.uid = p.user_id
       left join shared_groups sg on sg.uid = p.user_id
       left join shared_events se on se.uid = p.user_id
-      where p.user_id <> ${me}::uuid
-        and p.status = 'approved' and p.deletion_requested_at is null
-        and not exists (select 1 from connections c where c.user_low = least(p.user_id, ${me}::uuid) and c.user_high = greatest(p.user_id, ${me}::uuid) and (c.status <> 'declined' or c.requester_id = ${me}::uuid))
-        and not exists (select 1 from blocks b where b.blocker_id = ${me}::uuid and b.blocked_id = p.user_id)
-        and not exists (select 1 from blocks b where b.blocker_id = p.user_id and b.blocked_id = ${me}::uuid)
+      where ${mayBeSuggested(me)}
     )
-    select p.user_id, p.mutuals, case when p.hide_faculty or p.is_private then null else p.faculty end as faculty
+    select p.user_id, p.mutuals
     from people p, viewer
     order by p.mutual_score + 0.8 * least(p.shared_groups, 2) + 0.5 * least(p.shared_events, 2)
         + case when p.is_private then 0 else 0.5 * ${relevanceOf(sql`p`, sql`viewer`)} end desc,
       p.approved_at desc nulls last, p.user_id
     limit ${limit}
   `);
-  const authors = await getAuthors(rows.rows.map((r) => r.user_id));
-  return rows.rows.map((r) => ({ ...authors.get(r.user_id)!, mutuals: r.mutuals, faculty: r.faculty }));
+  return rows;
 }
 
 /** Everyone `me` interacted with, 0 to 1. Used to order stories. */

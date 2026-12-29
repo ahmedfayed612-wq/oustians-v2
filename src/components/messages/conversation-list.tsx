@@ -9,7 +9,7 @@ import { BellOff } from "lucide-react";
 import type { ConversationSummary } from "@/server/messages";
 import { listConversationsAction } from "@/actions/messages";
 import { Avatar, EmptyState, GroupAvatar } from "@/components/ui/misc";
-import { useLiveEvents } from "@/components/shell/use-live";
+import { useLiveRefresh } from "@/components/shell/use-live";
 import { useMe } from "@/components/shell/app-shell";
 import { cn } from "@/lib/utils";
 import { Ticks } from "./ticks";
@@ -22,17 +22,16 @@ export function ConversationList({ initial }: { initial: ConversationSummary[] }
   const pathname = usePathname();
   const [items, setItems] = useState(initial);
 
-  useLiveEvents(
-    useCallback((e) => {
-      if (e.type === "conversations") listConversationsAction().then((r) => r.ok && setItems(r.data));
-    }, []),
+  const refresh = useCallback(() => void listConversationsAction().then((r) => r.ok && setItems(r.data)), []);
+  useLiveRefresh(
+    useCallback((e) => e.type !== "counts", []),
+    refresh,
+    1000,
   );
-
   useEffect(() => {
-    const refresh = () => listConversationsAction().then((r) => r.ok && setItems(r.data));
     window.addEventListener("oustians:conversations", refresh);
     return () => window.removeEventListener("oustians:conversations", refresh);
-  }, []);
+  }, [refresh]);
 
   if (!items.length)
     return (

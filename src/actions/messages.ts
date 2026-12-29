@@ -64,7 +64,7 @@ export async function refreshMessagesAction(input: { conversationId: string; ids
     const v = await memberOrThrow();
     const c = await conversationFor(v.user.id, d.conversationId);
     if (!c) fail("not_found");
-    return getMessagesByIds(v.user.id, d.ids);
+    return getMessagesByIds(v.user.id, d.conversationId, d.ids);
   });
 }
 
@@ -91,7 +91,7 @@ export async function sendMessageAction(input: { id: string; conversationId: str
         .insert(schema.messages)
         .values({ id: d.id, conversationId: d.conversationId, senderId: me, body: d.body, replyToId: d.replyToId ?? null })
         .onConflictDoNothing();
-      const [m] = await getMessagesByIds(me, [d.id]);
+      const [m] = await getMessagesByIds(me, d.conversationId, [d.id]);
       if (!m || m.senderId !== me) fail("conflict");
       return m;
     },
@@ -118,7 +118,7 @@ export async function editMessageAction(input: { id: string; body: string }) {
       )
       .returning({ id: schema.messages.id });
     if (!res.length) fail("edit_window_closed");
-    return (await getMessagesByIds(v.user.id, [d.id]))[0];
+    return (await getMessagesByIds(v.user.id, m.conversationId, [d.id]))[0];
   });
 }
 
@@ -154,7 +154,7 @@ export async function reactMessageAction(input: { id: string; emoji: string | nu
         .values({ messageId: d.id, userId: me, emoji: d.emoji })
         .onConflictDoUpdate({ target: [schema.messageReactions.messageId, schema.messageReactions.userId], set: { emoji: d.emoji, createdAt: new Date() } });
     }
-    return (await getMessagesByIds(me, [d.id]))[0];
+    return (await getMessagesByIds(me, m.conversationId, [d.id]))[0];
   });
 }
 
