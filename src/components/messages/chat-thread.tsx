@@ -25,10 +25,10 @@ import { Sheet } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
 import { useErrorText } from "@/components/auth/use-error-text";
 import { ReportSheet } from "@/components/feed/report-sheet";
+import { MESSAGE_EMOJI } from "@/lib/reactions";
 import { cn } from "@/lib/utils";
 import { Ticks } from "./ticks";
 
-const EMOJI = ["❤️", "😂", "😮", "😢", "👍", "🙏"];
 const EDIT_MS = 15 * 60 * 1000;
 const DELETE_MS = 60 * 60 * 1000;
 
@@ -463,7 +463,7 @@ export function ChatThread({
         {selected && (
           <div className="flex flex-col gap-2 pb-2">
             <div className="flex justify-between gap-1 rounded-full bg-secondary p-1.5" role="group" aria-label={t("reactLabel")}>
-              {EMOJI.map((e) => (
+              {MESSAGE_EMOJI.map((e) => (
                 <motion.button
                   key={e}
                   type="button"

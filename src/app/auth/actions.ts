@@ -99,6 +99,8 @@ export async function signInAction(_: AuthFormState, form: FormData): Promise<Au
     const minutes = Math.ceil((attempt.lockedUntil.getTime() - Date.now()) / 60000);
     return { error: "locked", minutes, values };
   }
+  // Counted before the password is checked, so many guesses sent at the same moment can't slip past the pause.
+  if (await overLimit(emailKey(key), "signInEmail")) return { error: "rate_limited", values };
 
   const { error } = await auth.signIn.email({ email: key, password: parsed.data.password });
   if (error) {
@@ -117,7 +119,7 @@ export async function signInAction(_: AuthFormState, form: FormData): Promise<Au
           target: schema.loginAttempts.email,
           set: {
             failures: sql`case when ${schema.loginAttempts.lockedUntil} is not null and ${schema.loginAttempts.lockedUntil} <= now() then 1 else ${schema.loginAttempts.failures} + 1 end`,
-            lockedUntil: sql`null`,
+            lockedUntil: sql`case when ${schema.loginAttempts.lockedUntil} > now() then ${schema.loginAttempts.lockedUntil} end`,
             updatedAt: sql`now()`,
           },
         })

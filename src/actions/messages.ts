@@ -6,6 +6,7 @@ import { db, schema } from "@/db";
 import { memberOrThrow } from "@/server/viewer";
 import { fail, run } from "@/server/action";
 import { limit } from "@/server/limit";
+import { MESSAGE_EMOJI } from "@/lib/reactions";
 import { areConnected, blockedEitherWay } from "@/server/graph";
 import {
   DELETE_ALL_WINDOW_MS,
@@ -104,7 +105,7 @@ export async function editMessageAction(input: { id: string; body: string }) {
     const [m] = await db.select({ conversationId: schema.messages.conversationId }).from(schema.messages).where(eq(schema.messages.id, d.id));
     const c = m && (await conversationFor(v.user.id, m.conversationId));
     if (!c) fail("not_found"); // also after leaving a group
-    if (c.group?.archived) fail("group_archived");
+    if (!(await canSendTo(v.user.id, c))) fail(c.group ? "group_archived" : "not_connected"); // also after a block
     const res = await db
       .update(schema.messages)
       .set({ body: d.body, editedAt: new Date() })
@@ -140,12 +141,15 @@ export async function deleteMessageAction(input: { id: string; forAll: boolean }
 }
 
 export async function reactMessageAction(input: { id: string; emoji: string | null }) {
-  return run(z.object({ id: uuid, emoji: z.string().min(1).max(16).nullable() }), input, async (d) => {
+  return run(z.object({ id: uuid, emoji: z.enum(MESSAGE_EMOJI).nullable() }), input, async (d) => {
     const v = await memberOrThrow();
     await limit(v.user.id, "reaction");
     const me = v.user.id;
     const [m] = await db.select().from(schema.messages).where(eq(schema.messages.id, d.id));
-    if (!m || m.deletedForAllAt || !(await conversationFor(me, m.conversationId))) fail("not_found");
+    const c = m && !m.deletedForAllAt ? await conversationFor(me, m.conversationId) : null;
+    if (!c) fail("not_found");
+    // After a block you can take a reaction back, not add one.
+    if (d.emoji !== null && !c.group && !(await canMessage(me, c.other))) fail("not_connected");
     if (d.emoji === null) {
       await db.delete(schema.messageReactions).where(and(eq(schema.messageReactions.messageId, d.id), eq(schema.messageReactions.userId, me)));
     } else {

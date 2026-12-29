@@ -121,6 +121,12 @@ export async function blockAction(userId: string) {
       await tx.insert(schema.blocks).values({ blockerId: v.user.id, blockedId: other }).onConflictDoNothing();
       await tx.delete(schema.connections).where(and(eq(schema.connections.userLow, low), eq(schema.connections.userHigh, high)));
       // Pending group invitations between the two are withdrawn.
+      const m = schema.presentationGroupMembers;
+      const invited = (by: string, who: string) => and(eq(m.userId, who), eq(m.invitedBy, by));
+      await tx
+        .update(m)
+        .set({ status: "left", respondedAt: new Date() })
+        .where(and(eq(m.status, "invited"), or(invited(v.user.id, other), invited(other, v.user.id))));
     });
     revalidatePath("/", "layout");
     return null;

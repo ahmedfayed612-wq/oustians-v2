@@ -65,5 +65,11 @@ Check with `scripts/live-check.ts`, and load test with `scripts/load/` (see its 
 ## DEC-017 Browser protections (29 Dec 2026)
 `src/proxy.ts` sends a content policy with every page: only scripts carrying that page view's nonce run, photos load only from this site and `S3_ENDPOINT`, and no other site may show the app in a frame. Fixed headers are in `next.config.ts`. Every page is therefore rendered per request (`/offline` too). Anything new that loads from another site, such as a map, video or analytics, has to be added to the policy first, or the browser blocks it.
 
+## DEC-018 Gaps closed after the attack tests (29 Dec 2026)
+- After a block, the other person can no longer edit an old message or add a reaction in the 1:1 chat, and invitations to a group between the two are withdrawn. A block still hides nothing inside a group both people are already in (DEC-013).
+- A chat message only accepts the six reactions the app offers.
+- `/api/auth` only answers GET. Its sign-in route let a script guess passwords without the pause after five wrong ones. Anything new that needs another method there must bring its own limit.
+- Sign-in attempts are also counted per email before the password is checked (20 in 15 minutes), and a wrong guess can no longer lift a running pause.
+
 ## Admin bootstrap
 `npm run admin -- grant you@example.com` approves an account and makes it admin, with an audit entry.

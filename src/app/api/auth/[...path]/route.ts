@@ -1,11 +1,8 @@
 import { auth } from "@/lib/auth/server";
-import { addressKey, overLimit } from "@/server/limit";
 
-const h = auth.handler();
-export const { GET, PUT, DELETE, PATCH } = h;
-
-/** Our own forms use server actions, so this only slows down scripts. */
-export async function POST(...args: Parameters<typeof h.POST>) {
-  if (await overLimit(await addressKey(), "authApiAddress")) return Response.json({ code: "rate_limited" }, { status: 429 });
-  return h.POST(...args);
-}
+/**
+ * Read only. Signing in, signing up and codes go through the server actions in
+ * src/app/auth/actions.ts, which pause after wrong passwords. Opening the other
+ * methods here would let a script guess passwords without that pause.
+ */
+export const { GET } = auth.handler();

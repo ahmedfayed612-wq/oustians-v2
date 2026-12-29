@@ -26,11 +26,11 @@ export const LIMITS = {
   report: [[30, DAY]],
   // Before sign-in: by email, or by network address. A whole campus can share
   // one address, so those are generous.
+  signInEmail: [[20, 15 * MIN]],
   codeEmail: [[5, 15 * MIN], [15, DAY]],
   codeCheck: [[10, 15 * MIN]],
   signUpAddress: [[150, HOUR]],
   codeAddress: [[300, HOUR]],
-  authApiAddress: [[60, 10 * MIN]],
 } as const satisfies Record<string, readonly (readonly [number, number])[]>;
 
 /** Counts one use and fails with "rate_limited" when someone is over a limit. */
