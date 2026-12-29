@@ -62,5 +62,8 @@ Migration 0006 must run before this code goes live: without `post_stats` the hom
 
 Check with `scripts/live-check.ts`, and load test with `scripts/load/` (see its README), always on a copy.
 
+## DEC-017 Browser protections (29 Dec 2026)
+`src/proxy.ts` sends a content policy with every page: only scripts carrying that page view's nonce run, photos load only from this site and `S3_ENDPOINT`, and no other site may show the app in a frame. Fixed headers are in `next.config.ts`. Every page is therefore rendered per request (`/offline` too). Anything new that loads from another site, such as a map, video or analytics, has to be added to the policy first, or the browser blocks it.
+
 ## Admin bootstrap
 `npm run admin -- grant you@example.com` approves an account and makes it admin, with an audit entry.

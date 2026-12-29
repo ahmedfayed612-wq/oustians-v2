@@ -2,8 +2,6 @@ import { getTranslations } from "next-intl/server";
 import { RoofMark } from "@/components/brand";
 import { RetryButton } from "./retry";
 
-export const dynamic = "force-static";
-
 export default async function OfflinePage() {
   const t = await getTranslations("offline");
   return (
